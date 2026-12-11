@@ -121,7 +121,7 @@ export function calculateNutriGrade({ sugar, sodium, fat, servingSize = 100, use
 
   // Hitung Skor Numerik 0 - 100
   let score = 100;
-  // Penalti gula cair (komponen paling krusial pada minuman kemasan)
+  // Penalti gula (komponen paling krusial pada minuman kemasan)
   if (sugarLvl === 'B') score -= 10;
   else if (sugarLvl === 'C') score -= 28;
   else if (sugarLvl === 'D') score -= 45;
@@ -146,7 +146,7 @@ export function calculateNutriGrade({ sugar, sodium, fat, servingSize = 100, use
       personalizedAlerts.push({
         type: 'danger',
         title: 'Peringatan Bahaya Diabetes',
-        message: `Minuman ini mengandung gula Level ${sugarLvl} (${sugarPer100.toFixed(1)}g per 100ml). Gula cair dalam minuman sangat cepat diserap tubuh dan memicu lonjakan glukosa darah!`
+        message: `Minuman ini mengandung gula Level ${sugarLvl} (${sugarPer100.toFixed(1)}g per 100ml). Gula dalam minuman sangat cepat diserap tubuh dan memicu lonjakan glukosa darah!`
       });
     }
     if (focus.includes('hipertensi') && (sodiumLvl === 'C' || sodiumLvl === 'D')) {
@@ -180,9 +180,9 @@ export function calculateNutriGrade({ sugar, sodium, fat, servingSize = 100, use
       finalGrade === 'A'
         ? 'Pilihan Sangat Baik: Minuman sangat rendah gula, garam, dan lemak. Aman untuk hidrasi rutin.'
         : finalGrade === 'B'
-        ? 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
-        : finalGrade === 'C'
-        ? 'Perhatikan Porsi: Minuman ini memiliki kadar gula atau natrium cukup tinggi.'
-        : 'Waspada Tinggi: Sangat tinggi gula cair! Hindari konsumsi berlebihan atau terlalu sering.'
+          ? 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
+          : finalGrade === 'C'
+            ? 'Perhatikan Porsi: Minuman ini memiliki kadar gula atau natrium cukup tinggi.'
+            : 'Waspada Tinggi: Sangat tinggi gula! Hindari konsumsi berlebihan atau terlalu sering.'
   };
 }

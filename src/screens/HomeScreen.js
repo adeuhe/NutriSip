@@ -94,9 +94,9 @@ export default function HomeScreen({ userProfile, scanHistory, onNavigateToScan 
             <MaterialCommunityIcons name="cup-water" size={20} color="#d97706" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.tipTitle}>Gula Cair Minuman (Maks. 50g / hari)</Text>
+            <Text style={styles.tipTitle}>Gula Minuman (Maks. 50g / hari)</Text>
             <Text style={styles.tipDesc}>
-              Satu botol teh manis atau boba sering mengandung 25–40 gram gula cair, menyerap langsung ke pembuluh darah.
+              Satu botol teh manis atau boba sering mengandung 25–40 gram gula, menyerap langsung ke pembuluh darah.
             </Text>
           </View>
         </View>

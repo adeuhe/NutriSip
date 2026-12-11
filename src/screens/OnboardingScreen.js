@@ -25,7 +25,7 @@ const HEALTH_OPTIONS = [
   {
     id: 'diabetes',
     title: 'Diabetes / Batasi Gula Minuman',
-    desc: 'Waspada ketat terhadap lonjakan gula cair (kopi susu, teh manis, boba, soda)',
+    desc: 'Waspada ketat terhadap lonjakan gula(kopi susu, teh manis, boba, soda)',
     icon: 'water-alert',
     color: '#e11d48',
   },

@@ -74,10 +74,10 @@ export default function VerificationModal({
             {initialData?.source === 'dataset'
               ? 'Cocok dengan Dataset Minuman! Angka gizi diambil konsisten dari database agar hasil selalu sama.'
               : initialData?.source === 'ocr' && initialData?.isTableVisible === false
-              ? 'Foto tampak depan kemasan (tabel Informasi Nilai Gizi tidak terlihat) dan belum ada di dataset. Foto bagian belakang kemasan atau isi angka sekali—setelah dianalisis akan tersimpan otomatis.'
-              : initialData?.source === 'ocr'
-              ? 'Hasil pembacaan AI Vision OCR. Periksa angka sebelum menghitung grade akhir.'
-              : 'Masukkan atau periksa angka Informasi Nilai Gizi per takaran saji sebelum menghitung grade akhir.'}
+                ? 'Foto tampak depan kemasan (tabel Informasi Nilai Gizi tidak terlihat) dan belum ada di dataset. Foto bagian belakang kemasan atau isi angka sekali—setelah dianalisis akan tersimpan otomatis.'
+                : initialData?.source === 'ocr'
+                  ? 'Hasil pembacaan AI Vision OCR. Periksa angka sebelum menghitung grade akhir.'
+                  : 'Masukkan atau periksa angka Informasi Nilai Gizi per takaran saji sebelum menghitung grade akhir.'}
           </Text>
 
           <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
@@ -125,7 +125,7 @@ export default function VerificationModal({
               {/* Gula */}
               <View style={styles.nutrientRow}>
                 <View style={[styles.bullet, { backgroundColor: '#eab308' }]} />
-                <Text style={styles.nutrientName}>Gula Cair Total</Text>
+                <Text style={styles.nutrientName}>Gula Total</Text>
                 <View style={styles.smallInputWrapper}>
                   <TextInput
                     style={styles.smallInput}

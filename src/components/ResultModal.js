@@ -123,7 +123,7 @@ export default function ResultModal({
                 <View style={styles.nutrientLeft}>
                   <View style={[styles.indicatorDot, { backgroundColor: NUTRI_COLORS[sugarLevel].hex }]} />
                   <View>
-                    <Text style={styles.nutrientTitle}>Gula Cair Total</Text>
+                    <Text style={styles.nutrientTitle}>Gula Total</Text>
                     <Text style={styles.nutrientValue}>{sugar.toFixed(1)} g / 100ml</Text>
                   </View>
                 </View>
