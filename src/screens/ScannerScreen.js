@@ -233,9 +233,9 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
       {/* Title Header */}
       <View style={styles.titleSection}>
-        <Text style={styles.heading}>Pindai Label Minuman</Text>
+        <Text style={styles.heading}>Pindai Label Minuman Kemasan</Text>
         <Text style={styles.subheading}>
-          Arahkan kamera ke bagian tabel Informasi Nilai Gizi pada botol, kaleng, atau kotak minuman Anda
+          Arahkan kamera ke bagian tabel Informasi Nilai Gizi pada botol, kaleng, atau kotak minuman kemasan Anda
         </Text>
       </View>
 

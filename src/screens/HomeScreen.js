@@ -47,16 +47,16 @@ export default function HomeScreen({ userProfile, scanHistory, onNavigateToScan 
       <TouchableOpacity style={styles.ctaBanner} onPress={onNavigateToScan} activeOpacity={0.9}>
         <View style={styles.ctaTextSide}>
           <View style={styles.ctaBadge}>
-            <Text style={styles.ctaBadgeText}>PEMINDAI MINUMAN CERDAS</Text>
+            <Text style={styles.ctaBadgeText}>PEMINDAI MINUMAN KEMASAN</Text>
           </View>
-          <Text style={styles.ctaTitle}>Cek Kadar Gula & Gizi Minuman Anda</Text>
+          <Text style={styles.ctaTitle}>Cek Kadar Gula & Gizi Minuman Kemasan</Text>
           <Text style={styles.ctaSub}>
-            Arahkan kamera ke label botol, kaleng, atau kotak minuman untuk melihat Nutri-Grade instan.
+            Arahkan kamera ke label botol, kaleng, atau kotak minuman kemasan untuk melihat Nutri-Grade instan.
           </Text>
 
           <View style={styles.ctaButtonFake}>
             <Ionicons name="camera" size={16} color="#ffffff" />
-            <Text style={styles.ctaButtonFakeText}>Pindai Minuman Sekarang</Text>
+            <Text style={styles.ctaButtonFakeText}>Pindai Minuman Kemasan</Text>
           </View>
         </View>
 

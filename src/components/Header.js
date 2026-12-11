@@ -13,7 +13,7 @@ export default function Header({ userProfile, onOpenProfile, isDarkMode, onToggl
         </View>
         <View>
           <Text style={styles.brandTitle}>NutriSip</Text>
-          <Text style={styles.brandSubtitle}>Pindai Nutrisi Minuman</Text>
+          <Text style={styles.brandSubtitle}>Pindai Nutrisi Minuman Kemasan</Text>
         </View>
       </View>
 
