@@ -59,12 +59,12 @@ export async function extractNutritionFromImage({ base64, mimeType = 'image/jpeg
 Periksa apakah foto ini menampilkan tabel "Informasi Nilai Gizi" (Nutrition Facts) atau hanya tampak depan kemasan.
 Ekstrak data berikut secara akurat dan deterministik ke dalam format JSON:
 {
-  "productName": string (nama merek & varian produk minuman jika terlihat, misal "Ichitan Thai Milk Tea"),
+  "productName": string (nama merek & varian produk minuman jika terlihat, misal "Torabika Cappuccino" atau "Ichitan Thai Milk Tea"),
   "isTableVisible": boolean (true jika angka tabel Informasi Nilai Gizi / Nutrition Facts terlihat jelas di foto, false jika hanya foto tampak depan kemasan atau tabel tidak terbaca),
-  "servingSize": number (takaran saji dalam ml, misal 250, 300, atau 100. Jika tidak tertulis, gunakan 100),
-  "sugar": number (kandungan Gula / Sugar per takaran saji dalam gram (g). Jika tidak terlihat di foto, isi 0),
+  "servingSize": number (PENTING: harus volume cairan SIAP KONSUMSI dalam mililiter (ml), BUKAN berat serbuk dalam gram! Untuk minuman cair botol/kaleng/kotak, ambil angka ml pada Takaran Saji misal 250 atau 300. Untuk minuman serbuk/sachet yang takaran sajinya dalam gram misal "25 g", cari volume air seduhan di cara penyajian misal 150 atau 180 ml; jika tidak tertulis, gunakan 150 ml — JANGAN isi berat gram bubuk seperti 25!),
+  "sugar": number (kandungan Gula / Sugar per takaran saji dalam gram (g). Baca persis dari tabel. Jika tidak terlihat di foto, isi 0),
   "sodium": number (kandungan Natrium / Garam / Sodium per takaran saji dalam miligram (mg). Jika tertulis dalam gram (g), kalikan 1000. Jika tidak terlihat di foto, isi 0),
-  "fat": number (kandungan Lemak Total / Total Fat per takaran saji dalam gram (g). Jika tidak terlihat di foto, isi 0)
+  "fat": number (kandungan Lemak Total / Total Fat per takaran saji dalam gram (g). Baca persis dari tabel. Jika tidak terlihat di foto, isi 0)
 }
 Hanya kembalikan JSON valid tanpa teks tambahan.`;
 

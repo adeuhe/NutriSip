@@ -98,7 +98,7 @@ export default function VerificationModal({
 
             {/* Takaran Saji (ml) */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Takaran Saji Minuman (ml)</Text>
+              <Text style={styles.label}>Takaran Saji Siap Minum (ml)</Text>
               <View style={styles.inputWrapper}>
                 <MaterialCommunityIcons name="cup-water" size={18} color="#64748b" style={styles.icon} />
                 <TextInput
@@ -111,6 +111,11 @@ export default function VerificationModal({
                 />
                 <Text style={styles.unitText}>ml / saji</Text>
               </View>
+              {toNumber(servingSize) > 0 && toNumber(servingSize) < 50 ? (
+                <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 4 }}>
+                  Perhatian: Masukkan volume cairan siap minum (ml), misalnya 150 ml untuk minuman seduh/sachet — bukan berat serbuk (g).
+                </Text>
+              ) : null}
             </View>
 
             {/* 3 Parameter Gizi Utama */}
