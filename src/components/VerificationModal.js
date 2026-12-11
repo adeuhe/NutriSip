@@ -9,34 +9,42 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  Alert,
+  Pressable,
+  Image,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 export default function VerificationModal({
   visible,
   initialData,
+  previewImageUri = null,
+  isDarkMode = false,
   onClose,
   onConfirmCalculation,
 }) {
-  const [productName, setProductName] = useState(initialData?.productName || 'Minuman Kemasan');
+  const t = getTheme(isDarkMode);
+  const [productName, setProductName] = useState(initialData?.productName || 'Minuman kemasan');
   const [servingSize, setServingSize] = useState(String(initialData?.servingSize || 100));
-  const [packageSize, setPackageSize] = useState(String(initialData?.packageSize || initialData?.servingSize || 100));
-  const [sugar, setSugar] = useState(String(initialData?.sugar ?? 0.3));
-  const [sodium, setSodium] = useState(String(initialData?.sodium ?? 17.0));
-  const [fat, setFat] = useState(String(initialData?.fat ?? 0.2));
+  const [packageSize, setPackageSize] = useState(
+    String(initialData?.packageSize || initialData?.servingSize || 100)
+  );
+  const [sugar, setSugar] = useState(String(initialData?.sugar ?? 0));
+  const [sodium, setSodium] = useState(String(initialData?.sodium ?? 0));
+  const [fat, setFat] = useState(String(initialData?.fat ?? 0));
   const [prevSyncKey, setPrevSyncKey] = useState(null);
+  const [errors, setErrors] = useState({});
 
   const syncKey = visible ? JSON.stringify(initialData || {}) : null;
   if (visible && syncKey !== prevSyncKey) {
     setPrevSyncKey(syncKey);
+    setErrors({});
     if (initialData) {
-      setProductName(initialData.productName || 'Minuman Kemasan');
+      setProductName(initialData.productName || 'Minuman kemasan');
       setServingSize(String(initialData.servingSize || 100));
       setPackageSize(String(initialData.packageSize || initialData.servingSize || 100));
-      setSugar(String(initialData.sugar ?? 0.3));
-      setSodium(String(initialData.sodium ?? 17.0));
-      setFat(String(initialData.fat ?? 0.2));
+      setSugar(String(initialData.sugar ?? 0));
+      setSodium(String(initialData.sodium ?? 0));
+      setFat(String(initialData.fat ?? 0));
     }
   }
 
@@ -47,12 +55,8 @@ export default function VerificationModal({
     return Number.isFinite(parsed) ? parsed : NaN;
   };
 
-  const toNumber = val => {
-    const parsed = parseStrictInput(val);
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
-
-  const handleCalculate = () => {
+  const validateAll = () => {
+    const next = {};
     const sSize = parseStrictInput(servingSize);
     const pSize = packageSize.trim() ? parseStrictInput(packageSize) : sSize;
     const gSugar = parseStrictInput(sugar);
@@ -60,378 +64,401 @@ export default function VerificationModal({
     const gFat = parseStrictInput(fat);
 
     if (!Number.isFinite(sSize) || sSize <= 0 || sSize > 5000) {
-      Alert.alert('Input Tidak Valid', 'Takaran saji harus berupa angka antara 1 sampai 5000 ml.');
-      return;
+      next.servingSize = 'Takaran saji harus lebih dari 0 ml (maksimal 5000 ml).';
     }
     if (!Number.isFinite(pSize) || pSize <= 0 || pSize > 10000) {
-      Alert.alert('Input Tidak Valid', 'Volume total kemasan harus berupa angka antara 1 sampai 10000 ml.');
-      return;
+      next.packageSize = 'Volume kemasan harus antara 1 sampai 10000 ml.';
     }
-    if (!Number.isFinite(gSugar) || gSugar < 0 || !Number.isFinite(mgSodium) || mgSodium < 0 || !Number.isFinite(gFat) || gFat < 0) {
-      Alert.alert('Input Tidak Valid', 'Nilai gula, natrium, dan lemak harus berupa angka >= 0 (tanpa huruf, tanda minus, atau notasi e).');
-      return;
+    if (!Number.isFinite(gSugar) || gSugar < 0) {
+      next.sugar = 'Gula harus berupa angka 0 atau lebih.';
+    }
+    if (!Number.isFinite(mgSodium) || mgSodium < 0) {
+      next.sodium = 'Natrium harus berupa angka 0 atau lebih.';
+    }
+    if (!Number.isFinite(gFat) || gFat < 0) {
+      next.fat = 'Lemak total harus berupa angka 0 atau lebih.';
     }
 
-    onConfirmCalculation({
-      productName: productName.trim() || 'Produk Minuman Kemasan',
+    setErrors(next);
+    if (Object.keys(next).length > 0) return null;
+
+    return {
+      productName: productName.trim() || 'Minuman kemasan',
       servingSize: sSize,
       packageSize: pSize,
       sugar: gSugar,
       sodium: mgSodium,
       fat: gFat,
-    });
+    };
   };
 
+  const handleCalculate = () => {
+    const valid = validateAll();
+    if (!valid) return;
+    onConfirmCalculation(valid);
+  };
+
+  const parsedServing = parseStrictInput(servingSize);
+  const parsedSugar = parseStrictInput(sugar);
+  const suspiciousServing = Number.isFinite(parsedServing) && parsedServing > 0 && parsedServing < 50;
+  const suspiciousSugar = Number.isFinite(parsedSugar) && parsedSugar > 60;
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="none" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.modalOverlay}
+        style={styles.flex}
       >
-        <View style={styles.modalContent}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.badgeStep}>
-              <Text style={styles.badgeStepText}>LANGKAH 3 DARI 6 (KENDALI PENGGUNA)</Text>
+        <Pressable style={[styles.overlay, { backgroundColor: t.overlay }]} onPress={onClose}>
+          <Pressable
+            style={[styles.sheet, { backgroundColor: t.bg, borderColor: t.border }]}
+            onPress={e => e.stopPropagation()}
+          >
+            <View style={styles.topRow}>
+              <Text style={[TYPE.captionMedium, { color: t.muted }]}>
+                Langkah 2 dari 3 · Verifikasi angka
+              </Text>
+              <TouchableOpacity
+                onPress={onClose}
+                style={styles.closeTextBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Batal verifikasi"
+              >
+                <Text style={[TYPE.subMedium, { color: t.muted }]}>Batal</Text>
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Tutup verifikasi">
-              <Ionicons name="close" size={22} color="#64748b" />
-            </TouchableOpacity>
-          </View>
 
-          <Text style={styles.title}>Titik Kendali: Verifikasi Nutrisi Minuman</Text>
-          <Text style={styles.subtitle}>
-            {initialData?.source === 'dataset'
-              ? 'Cocok dengan Dataset Minuman! Angka gizi diambil konsisten dari database agar hasil selalu sama.'
-              : initialData?.source === 'ocr' && initialData?.isTableVisible === false
-                ? 'Foto tampak depan kemasan (tabel Informasi Nilai Gizi tidak terlihat) dan belum ada di dataset. Foto bagian belakang kemasan atau isi angka sekali—setelah dianalisis akan tersimpan otomatis.'
-                : initialData?.source === 'ocr'
-                  ? 'Hasil pembacaan AI Vision OCR. Periksa angka sebelum menghitung grade akhir.'
-                  : 'Masukkan atau periksa angka Informasi Nilai Gizi per takaran saji sebelum menghitung grade akhir.'}
-          </Text>
+            <Text style={[TYPE.h2, { color: t.text, marginBottom: SPACE.xs }]}>
+              Periksa nilai gizi
+            </Text>
+            <Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.md }]}>
+              {initialData?.source === 'dataset'
+                ? 'Nilai diambil dari daftar referensi minuman. Ubah jika berbeda dengan kemasan Anda.'
+                : initialData?.source === 'ocr' && initialData?.isTableVisible === false
+                  ? 'Tabel nilai gizi tidak terbaca di foto. Isi atau periksa angka di bawah.'
+                  : initialData?.source === 'ocr'
+                    ? 'Hasil baca otomatis. Periksa sebelum menghitung grade.'
+                    : 'Masukkan nilai gizi per takaran saji dari label kemasan.'}
+            </Text>
 
-          <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
-            {/* Nama Produk Minuman */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nama Minuman</Text>
-              <View style={styles.inputWrapper}>
-                <Ionicons name="pricetag-outline" size={18} color="#64748b" style={styles.icon} />
+            <ScrollView
+              style={styles.scroll}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {previewImageUri ? (
+                <Image
+                  source={{ uri: previewImageUri }}
+                  style={[styles.thumb, { borderColor: t.border }]}
+                  resizeMode="cover"
+                />
+              ) : null}
+
+              <View style={styles.fieldGroup}>
+                <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                  Nama minuman
+                </Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: t.text, backgroundColor: t.surface, borderColor: t.border }]}
                   value={productName}
                   onChangeText={setProductName}
-                  placeholder="Contoh: Teh Melati Kemasan Botol"
-                  placeholderTextColor="#94a3b8"
+                  placeholder="Contoh: Teh melati botol"
+                  placeholderTextColor={t.muted}
+                  returnKeyType="next"
+                  accessibilityLabel="Nama minuman"
                 />
               </View>
-            </View>
 
-            {/* Takaran Saji (ml) */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Takaran Saji Siap Minum (ml)</Text>
-              <View style={styles.inputWrapper}>
-                <MaterialCommunityIcons name="cup-water" size={18} color="#64748b" style={styles.icon} />
-                <TextInput
-                  style={styles.input}
-                  value={servingSize}
-                  onChangeText={setServingSize}
-                  keyboardType="numeric"
-                  placeholder="100"
-                  placeholderTextColor="#94a3b8"
-                />
-                <Text style={styles.unitText}>ml / saji</Text>
+              <View style={styles.rowTwo}>
+                <View style={styles.colHalf}>
+                  <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                    Takaran saji (ml)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        color: t.text,
+                        backgroundColor: t.surface,
+                        borderColor: errors.servingSize
+                          ? t.danger
+                          : suspiciousServing
+                            ? t.grade.C
+                            : t.border,
+                      },
+                    ]}
+                    value={servingSize}
+                    onChangeText={setServingSize}
+                    onBlur={validateAll}
+                    keyboardType="numeric"
+                    placeholder="250"
+                    placeholderTextColor={t.muted}
+                    returnKeyType="next"
+                    accessibilityLabel="Takaran saji dalam mililiter"
+                  />
+                </View>
+
+                <View style={styles.colHalf}>
+                  <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                    Volume kemasan (ml)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        color: t.text,
+                        backgroundColor: t.surface,
+                        borderColor: errors.packageSize ? t.danger : t.border,
+                      },
+                    ]}
+                    value={packageSize}
+                    onChangeText={setPackageSize}
+                    onBlur={validateAll}
+                    keyboardType="numeric"
+                    placeholder="250"
+                    placeholderTextColor={t.muted}
+                    returnKeyType="next"
+                    accessibilityLabel="Volume kemasan dalam mililiter"
+                  />
+                </View>
               </View>
-              {toNumber(servingSize) > 0 && toNumber(servingSize) < 50 ? (
-                <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 4 }}>
-                  Perhatian: Masukkan volume cairan siap minum (ml), misalnya 150 ml untuk minuman seduh/sachet — bukan berat serbuk (g).
+
+              {errors.servingSize ? (
+                <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+                  {errors.servingSize}
+                </Text>
+              ) : suspiciousServing ? (
+                <Text style={[TYPE.caption, { color: t.grade.C, marginBottom: SPACE.sm }]}>
+                  Nilai di bawah 50 ml tampak kecil. Untuk minuman serbuk, isi volume air seduhan (mis. 150 ml), bukan berat bubuk.
                 </Text>
               ) : null}
-            </View>
 
-            {/* Volume Total Kemasan (ml) */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Volume Total Kemasan / Botol (ml)</Text>
-              <View style={styles.inputWrapper}>
-                <MaterialCommunityIcons name="bottle-soda-outline" size={18} color="#64748b" style={styles.icon} />
-                <TextInput
-                  style={styles.input}
-                  value={packageSize}
-                  onChangeText={setPackageSize}
-                  keyboardType="numeric"
-                  placeholder="250"
-                  placeholderTextColor="#94a3b8"
-                />
-                <Text style={styles.unitText}>ml / botol</Text>
-              </View>
-            </View>
+              {errors.packageSize ? (
+                <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+                  {errors.packageSize}
+                </Text>
+              ) : null}
 
-            {/* 3 Parameter Gizi Utama */}
-            <View style={styles.nutrientCard}>
-              <Text style={styles.nutrientTitle}>Kandungan Zat Gizi per Takaran Saji</Text>
-
-              {/* Gula */}
-              <View style={styles.nutrientRow}>
-                <View style={[styles.bullet, { backgroundColor: '#eab308' }]} />
-                <Text style={styles.nutrientName}>Gula Total</Text>
-                <View style={styles.smallInputWrapper}>
+              {/* 3 Nutrients */}
+              <View style={[styles.nutrientTable, { borderTopColor: t.border }]}>
+                <View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
+                  <View style={styles.flex}>
+                    <Text style={[TYPE.subMedium, { color: t.text }]}>Gula (g)</Text>
+                    <Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Text>
+                  </View>
                   <TextInput
-                    style={styles.smallInput}
+                    style={[
+                      styles.numInput,
+                      {
+                        color: t.text,
+                        backgroundColor: t.surface,
+                        borderColor: errors.sugar
+                          ? t.danger
+                          : suspiciousSugar
+                            ? t.grade.C
+                            : t.border,
+                      },
+                    ]}
                     value={sugar}
                     onChangeText={setSugar}
+                    onBlur={validateAll}
                     keyboardType="numeric"
                     placeholder="0"
+                    placeholderTextColor={t.muted}
+                    accessibilityLabel="Kadar gula dalam gram"
                   />
-                  <Text style={styles.smallUnit}>g</Text>
                 </View>
-              </View>
+                {errors.sugar ? (
+                  <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                    {errors.sugar}
+                  </Text>
+                ) : suspiciousSugar ? (
+                  <Text style={[TYPE.caption, { color: t.grade.C, marginTop: SPACE.xs }]}>
+                    Angka gula tampak sangat tinggi, pastikan sesuai tabel kemasan.
+                  </Text>
+                ) : null}
 
-              {/* Natrium */}
-              <View style={styles.nutrientRow}>
-                <View style={[styles.bullet, { backgroundColor: '#ea580c' }]} />
-                <Text style={styles.nutrientName}>Natrium (Sodium)</Text>
-                <View style={styles.smallInputWrapper}>
+                <View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
+                  <View style={styles.flex}>
+                    <Text style={[TYPE.subMedium, { color: t.text }]}>Natrium (mg)</Text>
+                    <Text style={[TYPE.caption, { color: t.muted }]}>Kadar garam per saji</Text>
+                  </View>
                   <TextInput
-                    style={styles.smallInput}
+                    style={[
+                      styles.numInput,
+                      {
+                        color: t.text,
+                        backgroundColor: t.surface,
+                        borderColor: errors.sodium ? t.danger : t.border,
+                      },
+                    ]}
                     value={sodium}
                     onChangeText={setSodium}
+                    onBlur={validateAll}
                     keyboardType="numeric"
                     placeholder="0"
+                    placeholderTextColor={t.muted}
+                    accessibilityLabel="Kadar natrium dalam miligram"
                   />
-                  <Text style={styles.smallUnit}>mg</Text>
                 </View>
-              </View>
+                {errors.sodium ? (
+                  <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                    {errors.sodium}
+                  </Text>
+                ) : null}
 
-              {/* Lemak Total */}
-              <View style={styles.nutrientRow}>
-                <View style={[styles.bullet, { backgroundColor: '#16a34a' }]} />
-                <Text style={styles.nutrientName}>Lemak Total</Text>
-                <View style={styles.smallInputWrapper}>
+                <View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
+                  <View style={styles.flex}>
+                    <Text style={[TYPE.subMedium, { color: t.text }]}>Lemak total (g)</Text>
+                    <Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Text>
+                  </View>
                   <TextInput
-                    style={styles.smallInput}
+                    style={[
+                      styles.numInput,
+                      {
+                        color: t.text,
+                        backgroundColor: t.surface,
+                        borderColor: errors.fat ? t.danger : t.border,
+                      },
+                    ]}
                     value={fat}
                     onChangeText={setFat}
+                    onBlur={validateAll}
                     keyboardType="numeric"
                     placeholder="0"
+                    placeholderTextColor={t.muted}
+                    accessibilityLabel="Kadar lemak total dalam gram"
                   />
-                  <Text style={styles.smallUnit}>g</Text>
                 </View>
+                {errors.fat ? (
+                  <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                    {errors.fat}
+                  </Text>
+                ) : null}
               </View>
+            </ScrollView>
+
+            <View style={styles.footer}>
+              <TouchableOpacity
+                style={[styles.secondaryBtn, { borderColor: t.border }]}
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Batal"
+              >
+                <Text style={[TYPE.subMedium, { color: t.text }]}>Batal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primaryBtn, { backgroundColor: t.text }]}
+                onPress={handleCalculate}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Hitung grade"
+              >
+                <Text style={[TYPE.subMedium, { color: t.bg }]}>Hitung grade</Text>
+              </TouchableOpacity>
             </View>
-
-            <View style={styles.infoBox}>
-              <Ionicons name="information-circle-outline" size={18} color="#0284c7" />
-              <Text style={styles.infoText}>
-                Jika kemasan bukan 100 ml (misal 250ml atau 500ml), sistem akan menormalkannya secara
-                otomatis ke basis standar 100 ml produk siap konsumsi.
-              </Text>
-            </View>
-          </ScrollView>
-
-          {/* Action Buttons */}
-          <View style={styles.actionRow}>
-            <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-              <Text style={styles.cancelBtnText}>Batal</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.confirmBtn} onPress={handleCalculate} activeOpacity={0.85}>
-              <Ionicons name="flash-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.confirmBtnText}>Analisis Minuman</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  modalOverlay: {
+  flex: { flex: 1 },
+  overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: '85%',
+  sheet: {
+    width: '100%',
+    maxWidth: 430,
+    maxHeight: '88%',
+    borderTopLeftRadius: RADIUS.modalTop,
+    borderTopRightRadius: RADIUS.modalTop,
+    borderTopWidth: HAIRLINE,
+    paddingHorizontal: SPACE.screen,
+    paddingTop: SPACE.lg,
+    paddingBottom: SPACE.xl,
   },
-  header: {
+  topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: SPACE.sm,
   },
-  badgeStep: {
-    backgroundColor: '#dcfce7',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+  closeTextBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingLeft: SPACE.md,
   },
-  badgeStepText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#15803d',
-    letterSpacing: 0.5,
+  scroll: {
+    marginBottom: SPACE.lg,
   },
-  closeBtn: {
-    padding: 4,
+  thumb: {
+    width: '100%',
+    height: 110,
+    borderRadius: RADIUS.control,
+    borderWidth: HAIRLINE,
+    marginBottom: SPACE.md,
   },
-  title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 4,
+  fieldGroup: {
+    marginBottom: SPACE.md,
   },
-  subtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    lineHeight: 17,
-    marginBottom: 16,
-  },
-  formScroll: {
-    marginBottom: 16,
-  },
-  inputGroup: {
-    marginBottom: 12,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 6,
-  },
-  inputWrapper: {
+  rowTwo: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 44,
+    gap: SPACE.md,
+    marginBottom: SPACE.sm,
   },
-  icon: {
-    marginRight: 8,
+  colHalf: {
+    flex: 1,
   },
   input: {
-    flex: 1,
-    fontSize: 14,
-    color: '#0f172a',
+    height: 44,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: SPACE.md,
+    fontSize: 15,
   },
-  unitText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  nutrientCard: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 14,
-  },
-  nutrientTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1e293b',
-    marginBottom: 10,
+  nutrientTable: {
+    borderTopWidth: HAIRLINE,
+    marginTop: SPACE.sm,
   },
   nutrientRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    paddingVertical: SPACE.md,
+    borderBottomWidth: HAIRLINE,
+    gap: SPACE.md,
   },
-  bullet: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  nutrientName: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#334155',
-  },
-  smallInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    width: 84,
-    height: 36,
-  },
-  smallInput: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0f172a',
+  numInput: {
+    width: 96,
+    height: 42,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: SPACE.md,
     textAlign: 'right',
-    paddingRight: 4,
+    fontSize: 16,
   },
-  smallUnit: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  infoBox: {
+  footer: {
     flexDirection: 'row',
-    backgroundColor: '#f0f9ff',
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-    borderRadius: 10,
-    padding: 10,
-    gap: 8,
-    alignItems: 'flex-start',
+    gap: SPACE.sm,
   },
-  infoText: {
+  secondaryBtn: {
     flex: 1,
-    fontSize: 11,
-    color: '#0369a1',
-    lineHeight: 16,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingTop: 8,
-  },
-  cancelBtn: {
-    flex: 1,
-    backgroundColor: '#f1f5f9',
-    height: 48,
-    borderRadius: 12,
+    height: 46,
+    borderRadius: RADIUS.control,
+    borderWidth: HAIRLINE,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cancelBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  confirmBtn: {
+  primaryBtn: {
     flex: 2,
-    backgroundColor: '#16a34a',
-    height: 48,
-    borderRadius: 12,
-    flexDirection: 'row',
+    height: 46,
+    borderRadius: RADIUS.control,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#16a34a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  confirmBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#ffffff',
   },
 });

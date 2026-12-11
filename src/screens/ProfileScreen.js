@@ -5,20 +5,37 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Alert,
   TextInput,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
 import { getGeminiApiKey, saveGeminiApiKey } from '../services/visionOcr';
+import { ConfirmDialog } from '../components/FeedbackUI';
+import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
-export default function ProfileScreen({ userProfile, isDarkMode = false, onProfileUpdated, onResetProfile }) {
+const FOCUS_MAP = {
+  umum: 'Pola sehat seimbang',
+  diabetes: 'Diabetes atau batasi gula',
+  hipertensi: 'Hipertensi atau batasi natrium',
+  lemak: 'Rendah lemak dan kolesterol',
+};
+
+export default function ProfileScreen({
+  userProfile,
+  isDarkMode = false,
+  onProfileUpdated,
+  onResetProfile,
+  onShowToast,
+}) {
+  const t = getTheme(isDarkMode);
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(userProfile?.name || '');
   const [age, setAge] = useState(String(userProfile?.age || 21));
   const [healthFocus, setHealthFocus] = useState(userProfile?.healthFocus || 'umum');
-  const [dailySugarLimit, setDailySugarLimit] = useState(String(userProfile?.dailySugarLimit || 30));
+  const [dailySugarLimit, setDailySugarLimit] = useState(String(userProfile?.dailySugarLimit || 50));
   const [geminiKey, setGeminiKey] = useState('');
+  const [errors, setErrors] = useState({});
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
   useEffect(() => {
     getGeminiApiKey().then(key => {
@@ -28,526 +45,379 @@ export default function ProfileScreen({ userProfile, isDarkMode = false, onProfi
 
   const handleSaveGeminiKey = async () => {
     const ok = await saveGeminiApiKey(geminiKey);
-    if (ok) {
-      Alert.alert('Tersimpan', geminiKey.trim() ? 'Gemini API Key berhasil disimpan untuk OCR Vision.' : 'Gemini API Key dihapus.');
+    if (ok && onShowToast) {
+      onShowToast(geminiKey.trim() ? 'API Key tersimpan' : 'API Key dihapus');
     }
   };
 
   const handleSaveEdit = async () => {
+    const next = {};
     const trimmedName = name.trim();
-    if (!trimmedName) {
-      Alert.alert('Perhatian', 'Nama tidak boleh kosong.');
-      return;
-    }
-    if (trimmedName.length > 100) {
-      Alert.alert('Perhatian', 'Nama maksimal 100 karakter.');
-      return;
-    }
+    if (!trimmedName) next.name = 'Nama tidak boleh kosong.';
+    else if (trimmedName.length > 100) next.name = 'Nama maksimal 100 karakter.';
 
     const ageTrim = age.trim();
-    if (!/^\d+$/.test(ageTrim)) {
-      Alert.alert('Perhatian', 'Usia harus berupa angka bulat antara 1–120.');
-      return;
-    }
-    const parsedAge = parseInt(ageTrim, 10);
-    if (parsedAge < 1 || parsedAge > 120) {
-      Alert.alert('Perhatian', 'Usia harus antara 1 sampai 120 tahun.');
-      return;
+    if (!/^\d+$/.test(ageTrim)) next.age = 'Usia harus berupa angka bulat (1–120).';
+    else {
+      const parsedAge = parseInt(ageTrim, 10);
+      if (parsedAge < 1 || parsedAge > 120) next.age = 'Usia harus antara 1 sampai 120 tahun.';
     }
 
     const limitTrim = dailySugarLimit.trim();
-    if (!/^\d+$/.test(limitTrim)) {
-      Alert.alert('Perhatian', 'Batas gula harian harus berupa angka bulat (5–200 g).');
-      return;
+    if (!/^\d+$/.test(limitTrim)) next.dailySugarLimit = 'Batas gula harus berupa angka (5–200 g).';
+    else {
+      const parsedLimit = parseInt(limitTrim, 10);
+      if (parsedLimit < 5 || parsedLimit > 200) next.dailySugarLimit = 'Batas gula harus 5–200 g.';
     }
-    const parsedLimit = parseInt(limitTrim, 10);
-    if (parsedLimit < 5 || parsedLimit > 200) {
-      Alert.alert('Perhatian', 'Batas gula harian harus antara 5 sampai 200 gram.');
-      return;
-    }
+
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
 
     const updated = {
       ...userProfile,
       name: trimmedName,
-      age: parsedAge,
+      age: parseInt(ageTrim, 10),
       healthFocus,
-      dailySugarLimit: parsedLimit,
+      dailySugarLimit: parseInt(limitTrim, 10),
     };
 
     const ok = await storageService.saveUserProfile(updated);
     if (ok) {
       onProfileUpdated(updated);
       setIsEditing(false);
-      Alert.alert('Sukses', 'Profil berhasil diperbarui.');
     }
   };
 
-  const handleDeleteAllData = () => {
-    Alert.alert(
-      'Hapus Semua Data Saya',
-      'Tindakan ini akan menghapus permanen profil, seluruh riwayat pindaian, dataset kustom, dan API Key OCR dari perangkat ini.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus Permanen',
-          style: 'destructive',
-          onPress: async () => {
-            await storageService.clearAllData();
-            setGeminiKey('');
-            onResetProfile();
-          },
-        },
-      ]
-    );
+  const handleConfirmReset = async () => {
+    setConfirmReset(false);
+    await storageService.clearUserProfile();
+    onResetProfile();
   };
 
-  const handleReset = () => {
-    Alert.alert(
-      'Reset Profil',
-      'Apakah Anda ingin mereset profil dan mengisi ulang formulir diri NutriSip? Riwayat pindaian minuman Anda tetap aman.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Reset',
-          style: 'destructive',
-          onPress: async () => {
-            await storageService.clearUserProfile();
-            onResetProfile();
-          },
-        },
-      ]
-    );
-  };
-
-  const focusMap = {
-    umum: 'Pola Sehat Seimbang',
-    diabetes: 'Diabetes (Waspada Gula Minuman)',
-    hipertensi: 'Hipertensi (Waspada Natrium Minuman)',
-    lemak: 'Rendah Lemak & Krimer Minuman',
+  const handleConfirmDeleteAll = async () => {
+    setConfirmDeleteAll(false);
+    await storageService.clearAllData();
+    setGeminiKey('');
+    onResetProfile();
   };
 
   return (
     <ScrollView
-      style={[styles.container, isDarkMode && styles.containerDark]}
-      contentContainerStyle={styles.contentContainer}
+      style={[styles.container, { backgroundColor: t.bg }]}
+      contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
-      <Text style={[styles.heading, isDarkMode && styles.textDarkPrimary]}>Profil & Preferensi Minuman</Text>
-      <Text style={styles.subheading}>Informasi personalisasi asupan minuman kemasan dan aplikasi</Text>
-
-      {/* User Card */}
-      <View style={[styles.userCard, isDarkMode && styles.cardDark]}>
-        <View style={styles.avatarBox}>
-          <Text style={styles.avatarText}>
-            {(userProfile?.name || 'U').charAt(0).toUpperCase()}
+      <View style={styles.topRow}>
+        <View style={styles.flex}>
+          <Text style={[TYPE.h1, { color: t.text }]}>Profil</Text>
+          <Text style={[TYPE.sub, { color: t.muted, marginTop: 2 }]}>
+            {userProfile?.name || 'Pengguna'}, {userProfile?.age || 21} tahun
           </Text>
         </View>
-
-        <View style={styles.userInfo}>
-          <Text style={styles.userName}>{userProfile?.name || 'Tamu'}</Text>
-          <Text style={styles.userDetail}>
-            {userProfile?.gender || 'Laki-laki'} • {userProfile?.age || 21} Tahun
-          </Text>
-        </View>
-
         <TouchableOpacity
-          style={styles.editToggleBtn}
-          onPress={() => setIsEditing(!isEditing)}
+          style={[styles.outlineBtn, { borderColor: t.border }]}
+          onPress={() => {
+            setErrors({});
+            setIsEditing(!isEditing);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={isEditing ? 'Tutup ubah profil' : 'Ubah profil'}
         >
-          <Ionicons name={isEditing ? 'close' : 'pencil'} size={18} color="#16a34a" />
+          <Text style={[TYPE.subMedium, { color: t.text }]}>
+            {isEditing ? 'Batal' : 'Ubah'}
+          </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Edit Form (if editing) */}
       {isEditing ? (
-        <View style={styles.editCard}>
-          <Text style={styles.editCardTitle}>Edit Informasi Pengguna</Text>
+        <View style={[styles.section, { borderTopColor: t.border }]}>
+          <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.md }]}>
+            Ubah data profil
+          </Text>
 
-          <Text style={styles.fieldLabel}>Nama Lengkap</Text>
+          <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+            Nama panggilan
+          </Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: t.text,
+                backgroundColor: t.surface,
+                borderColor: errors.name ? t.danger : t.border,
+              },
+            ]}
             value={name}
             onChangeText={setName}
             placeholder="Nama Anda"
+            placeholderTextColor={t.muted}
           />
+          {errors.name ? (
+            <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>{errors.name}</Text>
+          ) : null}
 
-          <Text style={styles.fieldLabel}>Usia (Tahun)</Text>
+          <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+            Usia (tahun)
+          </Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: t.text,
+                backgroundColor: t.surface,
+                borderColor: errors.age ? t.danger : t.border,
+              },
+            ]}
             value={age}
             onChangeText={setAge}
             keyboardType="numeric"
             placeholder="21"
+            placeholderTextColor={t.muted}
           />
+          {errors.age ? (
+            <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>{errors.age}</Text>
+          ) : null}
 
-          <Text style={styles.fieldLabel}>Fokus Pantauan Kesehatan</Text>
-          <View style={styles.focusChipRow}>
-            {Object.entries(focusMap).map(([key, label]) => (
-              <TouchableOpacity
-                key={key}
-                style={[styles.focusChip, healthFocus === key && styles.focusChipActive]}
-                onPress={() => setHealthFocus(key)}
-              >
-                <Text style={[styles.focusChipText, healthFocus === key && styles.focusChipTextActive]}>
-                  {label}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+            Kondisi pantauan
+          </Text>
+          <View style={[styles.radioList, { borderTopColor: t.border }]}>
+            {Object.entries(FOCUS_MAP).map(([key, label]) => {
+              const selected = healthFocus === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[styles.radioRow, { borderBottomColor: t.border }]}
+                  onPress={() => setHealthFocus(key)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <View style={[styles.radioOuter, { borderColor: selected ? t.text : t.muted }]}>
+                    {selected ? <View style={[styles.radioInner, { backgroundColor: t.text }]} /> : null}
+                  </View>
+                  <Text style={[TYPE.sub, { color: t.text }]}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
-          <Text style={styles.fieldLabel}>Batas Gula Minuman Harian (g/hari)</Text>
+          <Text style={[TYPE.captionMedium, { color: t.text, marginTop: SPACE.md, marginBottom: SPACE.xs }]}>
+            Batas gula harian (g)
+          </Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: t.text,
+                backgroundColor: t.surface,
+                borderColor: errors.dailySugarLimit ? t.danger : t.border,
+              },
+            ]}
             value={dailySugarLimit}
             onChangeText={setDailySugarLimit}
             keyboardType="numeric"
-            placeholder="30"
+            placeholder="50"
+            placeholderTextColor={t.muted}
           />
+          {errors.dailySugarLimit ? (
+            <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+              {errors.dailySugarLimit}
+            </Text>
+          ) : null}
 
-          <TouchableOpacity style={styles.saveEditBtn} onPress={handleSaveEdit}>
-            <Text style={styles.saveEditBtnText}>Simpan Perubahan</Text>
+          <TouchableOpacity
+            style={[styles.primaryBtn, { backgroundColor: t.text }]}
+            onPress={handleSaveEdit}
+            accessibilityRole="button"
+            accessibilityLabel="Simpan profil"
+          >
+            <Text style={[TYPE.subMedium, { color: t.bg }]}>Simpan profil</Text>
           </TouchableOpacity>
         </View>
-      ) : null}
-
-      {/* Health Profile Card */}
-      <View style={styles.infoCard}>
-        <Text style={styles.cardHeader}>Target & Kondisi Pantauan</Text>
-
-        <View style={styles.infoRow}>
-          <View style={styles.infoRowLeft}>
-            <MaterialCommunityIcons name="cup-water" size={20} color="#16a34a" />
-            <Text style={styles.infoRowLabel}>Fokus Pantauan</Text>
+      ) : (
+        <View style={[styles.section, { borderTopColor: t.border }]}>
+          <View style={[styles.infoRow, { borderBottomColor: t.border }]}>
+            <Text style={[TYPE.sub, { color: t.muted }]}>Kondisi pantauan</Text>
+            <Text style={[TYPE.subMedium, { color: t.text }]}>
+              {FOCUS_MAP[userProfile?.healthFocus] || FOCUS_MAP.umum}
+            </Text>
           </View>
-          <Text style={styles.infoRowVal}>
-            {focusMap[userProfile?.healthFocus] || 'Pola Sehat Seimbang'}
-          </Text>
-        </View>
-
-        <View style={styles.infoRow}>
-          <View style={styles.infoRowLeft}>
-            <MaterialCommunityIcons name="cube-outline" size={20} color="#d97706" />
-            <Text style={styles.infoRowLabel}>Batas Gula Minuman</Text>
+          <View style={[styles.infoRow, { borderBottomColor: t.border }]}>
+            <Text style={[TYPE.sub, { color: t.muted }]}>Target gula harian</Text>
+            <Text style={[TYPE.subMedium, { color: t.text }]}>
+              {userProfile?.dailySugarLimit || 50} g / hari
+            </Text>
           </View>
-          <Text style={styles.infoRowVal}>{userProfile?.dailySugarLimit || 30} g / hari</Text>
-        </View>
-
-        <View style={styles.infoRow}>
-          <View style={styles.infoRowLeft}>
-            <MaterialCommunityIcons name="shaker-outline" size={20} color="#ea580c" />
-            <Text style={styles.infoRowLabel}>Batas Natrium</Text>
+          <View style={[styles.infoRow, { borderBottomColor: t.border }]}>
+            <Text style={[TYPE.sub, { color: t.muted }]}>Batas natrium harian</Text>
+            <Text style={[TYPE.subMedium, { color: t.text }]}>2000 mg / hari</Text>
           </View>
-          <Text style={styles.infoRowVal}>2000 mg / hari</Text>
         </View>
-      </View>
+      )}
 
-      {/* Pengaturan AI Vision OCR */}
-      <View style={styles.infoCard}>
-        <Text style={styles.cardHeader}>AI Vision OCR (Gemini API Key)</Text>
-        <Text style={[styles.dbStatusSub, { marginBottom: 8 }]}>
-          Digunakan untuk membaca tabel Informasi Nilai Gizi dari foto kemasan minuman secara deterministik.
+      {/* Gemini API Key */}
+      <View style={[styles.section, { borderTopColor: t.border }]}>
+        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+          Kunci OCR otomatis (Gemini API Key)
+        </Text>
+        <Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
+          Opsional untuk membaca tabel nilai gizi dari foto. Disimpan aman di perangkat Anda.
         </Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, { color: t.text, backgroundColor: t.surface, borderColor: t.border }]}
           value={geminiKey}
           onChangeText={setGeminiKey}
-          placeholder="Tempel Gemini API Key di sini (AIza...)"
-          placeholderTextColor="#94a3b8"
+          placeholder="Tempel Gemini API Key (AIza...)"
+          placeholderTextColor={t.muted}
           secureTextEntry
           autoCapitalize="none"
+          accessibilityLabel="Gemini API Key"
         />
-        <TouchableOpacity style={styles.saveEditBtn} onPress={handleSaveGeminiKey}>
-          <Text style={styles.saveEditBtnText}>Simpan API Key OCR</Text>
+        <TouchableOpacity
+          style={[styles.outlineBtnFull, { borderColor: t.border }]}
+          onPress={handleSaveGeminiKey}
+          accessibilityRole="button"
+          accessibilityLabel="Simpan API Key"
+        >
+          <Text style={[TYPE.subMedium, { color: t.text }]}>Simpan API Key</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Database Technical Info */}
-      <View style={styles.infoCard}>
-        <Text style={styles.cardHeader}>Informasi Basis Data (Database)</Text>
+      {/* Danger Zone */}
+      <View style={[styles.section, { borderTopColor: t.border }]}>
+        <TouchableOpacity
+          style={[styles.outlineBtnFull, { borderColor: t.border, marginBottom: SPACE.sm }]}
+          onPress={() => setConfirmReset(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Reset profil"
+        >
+          <Text style={[TYPE.subMedium, { color: t.text }]}>Ulangi pengaturan profil</Text>
+        </TouchableOpacity>
 
-        <View style={styles.dbStatusBox}>
-          <MaterialCommunityIcons name="database-check" size={24} color="#16a34a" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.dbStatusTitle}>AsyncStorage (NutriSip Offline Engine)</Text>
-            <Text style={styles.dbStatusSub}>
-              Data profil dan riwayat minuman tersimpan di memori perangkat secara mandiri.
-            </Text>
-          </View>
-        </View>
+        <TouchableOpacity
+          style={[styles.dangerBtn, { borderColor: t.danger }]}
+          onPress={() => setConfirmDeleteAll(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Hapus semua data"
+        >
+          <Text style={[TYPE.subMedium, { color: t.danger }]}>Hapus semua data saya</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* Reset Profile Action */}
-      <TouchableOpacity style={styles.resetBtn} onPress={handleReset} accessibilityRole="button" accessibilityLabel="Reset profil">
-        <Ionicons name="refresh-outline" size={18} color="#ef4444" style={{ marginRight: 6 }} />
-        <Text style={styles.resetBtnText}>Ulangi Pengisian Form Diri (Reset Profil)</Text>
-      </TouchableOpacity>
+      <Text style={[TYPE.caption, { color: t.muted, textAlign: 'center', marginTop: SPACE.sm }]}>
+        NutriSip v1.0.0 · Penyimpanan lokal di perangkat
+      </Text>
 
-      {/* Hapus Semua Data Saya (UU PDP) */}
-      <TouchableOpacity style={styles.deleteAllBtn} onPress={handleDeleteAllData} accessibilityRole="button" accessibilityLabel="Hapus semua data saya">
-        <Ionicons name="trash-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-        <Text style={styles.deleteAllBtnText}>Hapus Semua Data Saya</Text>
-      </TouchableOpacity>
+      <ConfirmDialog
+        visible={confirmReset}
+        title="Ulangi pengaturan profil?"
+        message="Anda akan mengisi ulang profil kesehatan. Riwayat pindaian tetap tersimpan."
+        confirmLabel="Reset profil"
+        isDarkMode={isDarkMode}
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={handleConfirmReset}
+      />
 
-      {/* Academic Project Credits */}
-      <View style={styles.creditsBox}>
-        <Text style={styles.creditsTitle}>NutriSip Mobile v1.0.0</Text>
-        <Text style={styles.creditsDesc}>
-          Proyek Aplikasi Mobile Mata Kuliah Teknopreneur
-        </Text>
-        <Text style={styles.creditsDesc}>
-          Pemindai Nutri-Grade Minuman Kemasan Berbasis React Native
-        </Text>
-      </View>
+      <ConfirmDialog
+        visible={confirmDeleteAll}
+        title="Hapus semua data?"
+        message="Profil, seluruh riwayat pindaian, dataset kustom, dan API Key akan dihapus permanen."
+        confirmLabel="Hapus semua"
+        destructive
+        isDarkMode={isDarkMode}
+        onCancel={() => setConfirmDeleteAll(false)}
+        onConfirm={handleConfirmDeleteAll}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
-  contentContainer: {
-    padding: 16,
+  flex: { flex: 1 },
+  container: { flex: 1 },
+  content: {
+    paddingHorizontal: SPACE.screen,
+    paddingTop: SPACE.lg,
     paddingBottom: 40,
   },
-  heading: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  subheading: {
-    fontSize: 12,
-    color: '#64748b',
-    marginBottom: 16,
-  },
-  userCard: {
+  topRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 16,
+    marginBottom: SPACE.lg,
   },
-  avatarBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#16a34a',
-    alignItems: 'center',
+  outlineBtn: {
+    minHeight: 44,
+    paddingHorizontal: SPACE.lg,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
     justifyContent: 'center',
-    marginRight: 12,
-  },
-  avatarText: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  userInfo: {
-    flex: 1,
-  },
-  userName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  userDetail: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  editToggleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#ffffff',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
   },
-  editCard: {
-    backgroundColor: '#f0fdf4',
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 16,
-  },
-  editCardTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#166534',
-    marginBottom: 10,
-  },
-  fieldLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 4,
+  section: {
+    borderTopWidth: HAIRLINE,
+    paddingTop: SPACE.lg,
+    marginBottom: SPACE.lg,
   },
   input: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 10,
-    height: 40,
-    paddingHorizontal: 10,
-    fontSize: 13,
-    color: '#0f172a',
-    marginBottom: 10,
+    height: 44,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: SPACE.md,
+    fontSize: 15,
+    marginBottom: SPACE.md,
   },
-  saveEditBtn: {
-    backgroundColor: '#16a34a',
-    borderRadius: 10,
-    height: 40,
+  radioList: {
+    borderTopWidth: HAIRLINE,
+  },
+  radioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    paddingVertical: SPACE.md,
+    borderBottomWidth: HAIRLINE,
+  },
+  radioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
   },
-  saveEditBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
+  radioInner: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
   },
-  infoCard: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
+  primaryBtn: {
+    height: 46,
+    borderRadius: RADIUS.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: SPACE.sm,
   },
-  cardHeader: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1e293b',
-    marginBottom: 12,
+  outlineBtnFull: {
+    height: 44,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dangerBtn: {
+    height: 44,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  infoRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  infoRowLabel: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  infoRowVal: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  dbStatusBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#f8fafc',
-    borderRadius: 12,
-    padding: 12,
-  },
-  dbStatusTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#166534',
-  },
-  dbStatusSub: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-    lineHeight: 15,
-  },
-  resetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fff1f2',
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-    borderRadius: 14,
-    height: 48,
-    marginBottom: 20,
-  },
-  resetBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#ef4444',
-  },
-  creditsBox: {
-    alignItems: 'center',
-    paddingVertical: 10,
-    gap: 2,
-  },
-  creditsTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#64748b',
-  },
-  creditsDesc: {
-    fontSize: 11,
-    color: '#94a3b8',
-    textAlign: 'center',
-  },
-  containerDark: {
-    backgroundColor: '#0f172a',
-  },
-  cardDark: {
-    backgroundColor: '#1e293b',
-    borderColor: '#334155',
-  },
-  textDarkPrimary: {
-    color: '#f8fafc',
-  },
-  focusChipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 10,
-  },
-  focusChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-  },
-  focusChipActive: {
-    backgroundColor: '#16a34a',
-    borderColor: '#16a34a',
-  },
-  focusChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  focusChipTextActive: {
-    color: '#ffffff',
-  },
-  deleteAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#dc2626',
-    borderRadius: 14,
-    height: 46,
-    marginBottom: 20,
-  },
-  deleteAllBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#ffffff',
+    paddingVertical: SPACE.md,
+    borderBottomWidth: HAIRLINE,
+    gap: SPACE.md,
   },
 });

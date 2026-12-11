@@ -6,17 +6,26 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Pressable,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { NUTRI_COLORS } from '../services/nutritionCalculator';
+import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE, formatDecimalId } from '../theme';
+
+const GRADE_DESC = {
+  A: 'Sangat rendah gula, natrium, dan lemak.',
+  B: 'Komposisi gizi masih dalam batas moderat.',
+  C: 'Kadar gula atau natrium cukup tinggi, batasi porsi.',
+  D: 'Kadar gula, natrium, atau lemak sangat tinggi.',
+};
 
 export default function ResultModal({
   visible,
   result,
   productName,
+  isDarkMode = false,
   onSaveAndClose,
   onCloseOnly,
 }) {
+  const t = getTheme(isDarkMode);
   if (!result) return null;
 
   const {
@@ -32,479 +41,230 @@ export default function ResultModal({
     fatLevel,
     overallGrade,
     score,
-    summary,
     personalizedAlerts = [],
   } = result;
 
-  const gradeInfo = NUTRI_COLORS[overallGrade] || NUTRI_COLORS.B;
+  const gradeColor = t.grade[overallGrade] || t.text;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onCloseOnly}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
-          {/* Top Bar */}
-          <View style={styles.topBar}>
-            <View style={styles.badgeSuccess}>
-              <MaterialCommunityIcons name="cup-water" size={14} color="#15803d" />
-              <Text style={styles.badgeSuccessText}>Hasil Nutri-Grade Minuman</Text>
-            </View>
-            <TouchableOpacity onPress={onCloseOnly} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Tutup hasil">
-              <Ionicons name="close" size={22} color="#64748b" />
+    <Modal visible={visible} animationType="none" transparent onRequestClose={onCloseOnly}>
+      <Pressable style={[styles.overlay, { backgroundColor: t.overlay }]} onPress={onCloseOnly}>
+        <Pressable
+          style={[styles.sheet, { backgroundColor: t.bg, borderColor: t.border }]}
+          onPress={e => e.stopPropagation()}
+        >
+          <View style={styles.topRow}>
+            <Text style={[TYPE.captionMedium, { color: t.muted }]}>
+              Langkah 3 dari 3 · Hasil Nutri-Grade
+            </Text>
+            <TouchableOpacity
+              onPress={onCloseOnly}
+              style={styles.closeBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup hasil"
+            >
+              <Text style={[TYPE.subMedium, { color: t.muted }]}>Tutup</Text>
             </TouchableOpacity>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-            <Text style={styles.productTitle}>{productName || 'Minuman Kemasan'}</Text>
-            <Text style={styles.perUnitText}>Berdasarkan takaran standar 100 ml produk minuman siap konsumsi</Text>
+            <Text style={[TYPE.h2, { color: t.text }]} numberOfLines={2}>
+              {productName || 'Minuman kemasan'}
+            </Text>
+            <Text style={[TYPE.caption, { color: t.muted, marginTop: 2, marginBottom: SPACE.lg }]}>
+              Penilaian berdasarkan takaran standar per 100 ml
+            </Text>
 
-            {/* Score & Grade Hero Card */}
-            <View style={[styles.heroCard, { backgroundColor: gradeInfo.bg, borderColor: gradeInfo.hex }]}>
-              <View style={styles.heroLeft}>
-                <Text style={styles.scoreNumber}>{score}</Text>
-                <Text style={styles.scoreMax}>/ 100</Text>
-                <Text style={styles.scoreLabel}>Skor Nutrisi</Text>
+            {/* Grade & Score Hero */}
+            <View style={[styles.heroRow, { borderColor: t.border }]}>
+              <View style={[styles.gradeBox, { borderColor: gradeColor }]}>
+                <Text style={[styles.gradeLetter, { color: gradeColor }]}>{overallGrade}</Text>
               </View>
-
-              <View style={styles.heroDivider} />
-
-              <View style={styles.heroRight}>
-                <View style={[styles.gradeCircle, { backgroundColor: gradeInfo.hex }]}>
-                  <Text style={styles.gradeLetter}>{overallGrade}</Text>
-                </View>
-                <Text style={[styles.gradeStatusText, { color: gradeInfo.hex }]}>
-                  {gradeInfo.label}
+              <View style={styles.flex}>
+                <Text style={[TYPE.h2, { color: t.text }]}>Skor {score} / 100</Text>
+                <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                  {GRADE_DESC[overallGrade] || result.summary}
                 </Text>
               </View>
             </View>
 
-            {/* Ringkasan Edukasi Minuman */}
-            <View style={styles.summaryBox}>
-              <Ionicons name="bulb-outline" size={18} color="#059669" />
-              <Text style={styles.summaryText}>{summary}</Text>
-            </View>
+            {/* Personalized Alerts (most prominent for Diabetes/Hipertensi) */}
+            {personalizedAlerts.map((alert, idx) => {
+              const barColor = alert.type === 'danger' ? t.danger : t.grade.C;
+              return (
+                <View
+                  key={idx}
+                  style={[
+                    styles.alertRow,
+                    { borderLeftColor: barColor, backgroundColor: t.surface },
+                  ]}
+                  accessibilityRole="alert"
+                >
+                  <Text style={[TYPE.subMedium, { color: barColor }]}>{alert.title}</Text>
+                  <Text style={[TYPE.caption, { color: t.text, marginTop: 2 }]}>
+                    {alert.message}
+                  </Text>
+                </View>
+              );
+            })}
 
-            {/* Total Kemasan vs Batas Harian */}
+            {/* Whole Package Sugar vs Daily Limit */}
             {typeof totalPackageSugar === 'number' ? (
-              <View style={styles.packageBox}>
-                <MaterialCommunityIcons name="bottle-soda-outline" size={18} color="#0369a1" />
-                <Text style={styles.packageText}>
-                  Total 1 kemasan ({packageSize || 100} ml):{' '}
-                  <Text style={{ fontWeight: '800' }}>{totalPackageSugar} g gula</Text> ({dailySugarPercent ?? 0}% dari batas harian {effectiveDailyLimit || 50} g).
+              <View style={[styles.packageRow, { borderColor: t.border }]}>
+                <Text style={[TYPE.subMedium, { color: t.text }]}>
+                  Total gula satu kemasan ({packageSize || 100} ml): {formatDecimalId(totalPackageSugar, 1)} g
+                </Text>
+                <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                  Setara {formatDecimalId(dailySugarPercent ?? 0, 1)}% dari batas harian {effectiveDailyLimit || 50} g.
                 </Text>
               </View>
             ) : null}
 
-            {/* Personalized Alerts */}
-            {personalizedAlerts.map((alert, idx) => (
-              <View
-                key={idx}
-                style={[
-                  styles.alertCard,
-                  alert.type === 'danger' ? styles.alertDanger : styles.alertWarning,
-                ]}
-              >
-                <Ionicons
-                  name={alert.type === 'danger' ? 'warning' : 'alert-circle'}
-                  size={20}
-                  color={alert.type === 'danger' ? '#dc2626' : '#d97706'}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={[
-                      styles.alertTitle,
-                      { color: alert.type === 'danger' ? '#991b1b' : '#92400e' },
-                    ]}
-                  >
-                    {alert.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.alertMessage,
-                      { color: alert.type === 'danger' ? '#b91c1c' : '#b45309' },
-                    ]}
-                  >
-                    {alert.message}
-                  </Text>
-                </View>
+            {/* 3 Nutrients per 100 ml */}
+            <View style={[styles.table, { borderTopColor: t.border }]}>
+              <View style={[styles.tableRow, { borderBottomColor: t.border }]}>
+                <Text style={[TYPE.subMedium, { color: t.text }]}>Gula total</Text>
+                <Text style={[TYPE.sub, { color: t.grade[sugarLevel] || t.text }]}>
+                  {formatDecimalId(sugar, 1)} g / 100 ml (Level {sugarLevel})
+                </Text>
               </View>
-            ))}
-
-            {/* 3 Detail Zat Gizi Minuman Sesuai Database Excel */}
-            <Text style={styles.sectionTitle}>Rincian Ambang Batas Gizi Minuman</Text>
-
-            <View style={styles.nutrientsContainer}>
-              {/* Gula */}
-              <View style={styles.nutrientRow}>
-                <View style={styles.nutrientLeft}>
-                  <View style={[styles.indicatorDot, { backgroundColor: NUTRI_COLORS[sugarLevel].hex }]} />
-                  <View>
-                    <Text style={styles.nutrientTitle}>Gula Total</Text>
-                    <Text style={styles.nutrientValue}>{sugar.toFixed(1)} g / 100ml</Text>
-                  </View>
-                </View>
-                <View style={[styles.nutrientLevelBadge, { backgroundColor: NUTRI_COLORS[sugarLevel].bg }]}>
-                  <Text style={[styles.nutrientLevelText, { color: NUTRI_COLORS[sugarLevel].hex }]}>
-                    Level {sugarLevel} ({NUTRI_COLORS[sugarLevel].name})
-                  </Text>
-                </View>
+              <View style={[styles.tableRow, { borderBottomColor: t.border }]}>
+                <Text style={[TYPE.subMedium, { color: t.text }]}>Natrium</Text>
+                <Text style={[TYPE.sub, { color: t.grade[sodiumLevel] || t.text }]}>
+                  {formatDecimalId(sodium, 0)} mg / 100 ml (Level {sodiumLevel})
+                </Text>
               </View>
-
-              {/* Natrium */}
-              <View style={styles.nutrientRow}>
-                <View style={styles.nutrientLeft}>
-                  <View style={[styles.indicatorDot, { backgroundColor: NUTRI_COLORS[sodiumLevel].hex }]} />
-                  <View>
-                    <Text style={styles.nutrientTitle}>Natrium (Sodium)</Text>
-                    <Text style={styles.nutrientValue}>{sodium.toFixed(0)} mg / 100ml</Text>
-                  </View>
-                </View>
-                <View style={[styles.nutrientLevelBadge, { backgroundColor: NUTRI_COLORS[sodiumLevel].bg }]}>
-                  <Text style={[styles.nutrientLevelText, { color: NUTRI_COLORS[sodiumLevel].hex }]}>
-                    Level {sodiumLevel} ({NUTRI_COLORS[sodiumLevel].name})
-                  </Text>
-                </View>
-              </View>
-
-              {/* Lemak Total */}
-              <View style={styles.nutrientRow}>
-                <View style={styles.nutrientLeft}>
-                  <View style={[styles.indicatorDot, { backgroundColor: NUTRI_COLORS[fatLevel].hex }]} />
-                  <View>
-                    <Text style={styles.nutrientTitle}>Lemak Total</Text>
-                    <Text style={styles.nutrientValue}>{fat.toFixed(1)} g / 100ml</Text>
-                  </View>
-                </View>
-                <View style={[styles.nutrientLevelBadge, { backgroundColor: NUTRI_COLORS[fatLevel].bg }]}>
-                  <Text style={[styles.nutrientLevelText, { color: NUTRI_COLORS[fatLevel].hex }]}>
-                    Level {fatLevel} ({NUTRI_COLORS[fatLevel].name})
-                  </Text>
-                </View>
+              <View style={[styles.tableRow, { borderBottomColor: t.border }]}>
+                <Text style={[TYPE.subMedium, { color: t.text }]}>Lemak total</Text>
+                <Text style={[TYPE.sub, { color: t.grade[fatLevel] || t.text }]}>
+                  {formatDecimalId(fat, 1)} g / 100 ml (Level {fatLevel})
+                </Text>
               </View>
             </View>
 
-            {/* Storage Info */}
-            <View style={styles.storageHint}>
-              <MaterialCommunityIcons name="content-save-check-outline" size={16} color="#64748b" />
-              <Text style={styles.storageHintText}>
-                Menekan tombol simpan akan merekam minuman ini ke riwayat lokal Anda.
-              </Text>
-            </View>
-
-            {/* Medical Disclaimer */}
-            <View style={styles.disclaimerBox}>
-              <Ionicons name="medical-outline" size={16} color="#64748b" />
-              <Text style={styles.disclaimerText}>
-                Disclaimer: Hasil bersifat edukatif, bukan saran atau diagnosis medis. Pembacaan OCR dapat mengandung kesalahan—selalu cek label fisik kemasan dan konsultasikan dengan tenaga kesehatan bila memiliki diabetes atau hipertensi.
-              </Text>
-            </View>
+            <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.md }]}>
+              Disclaimer: Informasi ini bersifat edukatif, bukan saran atau diagnosis medis. Pembacaan OCR dapat keliru; selalu periksa label fisik kemasan dan konsultasikan ke tenaga kesehatan bila Anda memiliki diabetes atau hipertensi.
+            </Text>
           </ScrollView>
 
-          {/* Action Buttons */}
-          <View style={styles.footerButtons}>
-            <TouchableOpacity style={styles.saveBtn} onPress={onSaveAndClose} activeOpacity={0.85}>
-              <Ionicons name="bookmark-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.saveBtnText}>Simpan Minuman ke Riwayat</Text>
+          <View style={styles.footer}>
+            <TouchableOpacity
+              style={[styles.secondaryBtn, { borderColor: t.border }]}
+              onPress={onCloseOnly}
+              accessibilityRole="button"
+              accessibilityLabel="Pindai lagi"
+            >
+              <Text style={[TYPE.subMedium, { color: t.text }]}>Pindai lagi</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity style={styles.closeBtnFooter} onPress={onCloseOnly}>
-              <Text style={styles.closeBtnFooterText}>Pindai Minuman Lain</Text>
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: t.text }]}
+              onPress={onSaveAndClose}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Simpan ke riwayat"
+            >
+              <Text style={[TYPE.subMedium, { color: t.bg }]}>Simpan ke riwayat</Text>
             </TouchableOpacity>
           </View>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  modalOverlay: {
+  flex: { flex: 1 },
+  overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    justifyContent: 'center',
-    padding: 16,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
   },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
-    padding: 20,
+  sheet: {
+    width: '100%',
+    maxWidth: 430,
     maxHeight: '90%',
+    borderTopLeftRadius: RADIUS.modalTop,
+    borderTopRightRadius: RADIUS.modalTop,
+    borderTopWidth: HAIRLINE,
+    paddingHorizontal: SPACE.screen,
+    paddingTop: SPACE.lg,
+    paddingBottom: SPACE.xl,
   },
-  topBar: {
+  topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
-  },
-  badgeSuccess: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#dcfce7',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  badgeSuccessText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#15803d',
+    marginBottom: SPACE.sm,
   },
   closeBtn: {
-    padding: 4,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingLeft: SPACE.md,
   },
   scrollContent: {
-    paddingVertical: 8,
+    paddingBottom: SPACE.lg,
   },
-  productTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 2,
-  },
-  perUnitText: {
-    fontSize: 11,
-    color: '#64748b',
-    marginBottom: 14,
-  },
-  heroCard: {
+  heroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 20,
-    borderWidth: 1.5,
-    padding: 16,
-    marginBottom: 14,
+    gap: SPACE.lg,
+    paddingVertical: SPACE.md,
+    borderTopWidth: HAIRLINE,
+    borderBottomWidth: HAIRLINE,
+    marginBottom: SPACE.md,
   },
-  heroLeft: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  scoreNumber: {
-    fontSize: 34,
-    fontWeight: '900',
-    color: '#0f172a',
-    lineHeight: 38,
-  },
-  scoreMax: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '600',
-    marginTop: -4,
-  },
-  scoreLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#475569',
-    marginTop: 2,
-  },
-  heroDivider: {
-    width: 1,
-    height: 50,
-    backgroundColor: 'rgba(0,0,0,0.1)',
-    marginHorizontal: 14,
-  },
-  heroRight: {
-    alignItems: 'center',
-    flex: 1.2,
-  },
-  gradeCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  gradeBox: {
+    width: 56,
+    height: 56,
+    borderRadius: RADIUS.control,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-    elevation: 3,
-    marginBottom: 6,
   },
   gradeLetter: {
     fontSize: 28,
-    fontWeight: '900',
-    color: '#ffffff',
+    fontWeight: '600',
   },
-  gradeStatusText: {
-    fontSize: 12,
-    fontWeight: '700',
+  alertRow: {
+    borderLeftWidth: 3,
+    paddingVertical: SPACE.md,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.control,
+    marginBottom: SPACE.md,
   },
-  summaryBox: {
+  packageRow: {
+    paddingVertical: SPACE.md,
+    borderBottomWidth: HAIRLINE,
+    marginBottom: SPACE.sm,
+  },
+  table: {
+    borderTopWidth: HAIRLINE,
+  },
+  tableRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#f0fdf4',
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 14,
-  },
-  summaryText: {
-    flex: 1,
-    fontSize: 12,
-    color: '#166534',
-    lineHeight: 17,
-    fontWeight: '500',
-  },
-  alertCard: {
-    flexDirection: 'row',
-    padding: 12,
-    borderRadius: 12,
-    gap: 10,
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  alertDanger: {
-    backgroundColor: '#fef2f2',
-    borderWidth: 1,
-    borderColor: '#fecaca',
-  },
-  alertWarning: {
-    backgroundColor: '#fffbeb',
-    borderWidth: 1,
-    borderColor: '#fde68a',
-  },
-  alertTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  alertMessage: {
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1e293b',
-    marginTop: 6,
-    marginBottom: 10,
-  },
-  nutrientsContainer: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    overflow: 'hidden',
-    marginBottom: 14,
-  },
-  nutrientRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  nutrientLeft: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    paddingVertical: SPACE.md,
+    borderBottomWidth: HAIRLINE,
   },
-  indicatorDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  nutrientTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1e293b',
-  },
-  nutrientValue: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 1,
-  },
-  nutrientLevelBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  nutrientLevelText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  storageHint: {
+  footer: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 4,
+    gap: SPACE.sm,
+    paddingTop: SPACE.sm,
   },
-  storageHintText: {
-    fontSize: 11,
-    color: '#64748b',
+  secondaryBtn: {
     flex: 1,
-  },
-  packageBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#e0f2fe',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 14,
-  },
-  packageText: {
-    fontSize: 12,
-    color: '#0c4a6e',
-    flex: 1,
-    lineHeight: 17,
-  },
-  disclaimerBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
-    padding: 10,
-    marginTop: 8,
-  },
-  disclaimerText: {
-    fontSize: 11,
-    color: '#64748b',
-    flex: 1,
-    lineHeight: 16,
-  },
-  footerButtons: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
-    paddingTop: 8,
-  },
-  saveBtn: {
-    flex: 2,
-    backgroundColor: '#16a34a',
-    height: 48,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#16a34a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  saveBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  closeBtnFooter: {
-    flex: 1,
-    backgroundColor: '#f1f5f9',
-    height: 48,
-    borderRadius: 12,
+    height: 46,
+    borderRadius: RADIUS.control,
+    borderWidth: HAIRLINE,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeBtnFooterText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#475569',
+  primaryBtn: {
+    flex: 1.5,
+    height: 46,
+    borderRadius: RADIUS.control,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

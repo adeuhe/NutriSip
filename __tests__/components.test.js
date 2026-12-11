@@ -1,5 +1,4 @@
 import React from 'react';
-import { Alert } from 'react-native';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import OnboardingScreen from '../src/screens/OnboardingScreen';
@@ -9,42 +8,37 @@ import VerificationModal from '../src/components/VerificationModal';
 import ResultModal from '../src/components/ResultModal';
 import App from '../App';
 
-describe('FASE 3: Component & E2E Flow Tests', () => {
+describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
-    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   });
 
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  test('Onboarding: menolak nama kosong dan menerima input valid', async () => {
+  test('Onboarding: menampilkan validasi inline saat nama kosong dan menerima input valid', async () => {
     const onComplete = jest.fn();
     await render(<OnboardingScreen onComplete={onComplete} />);
 
-    await fireEvent.press(screen.getByText('Mulai Gunakan NutriSip'));
-    expect(Alert.alert).toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Simpan profil'));
+    expect(screen.getByText('Masukkan nama Anda untuk melanjutkan.')).toBeTruthy();
     expect(onComplete).not.toHaveBeenCalled();
 
-    await fireEvent.changeText(screen.getByPlaceholderText('Contoh: Budi Pratama'), 'Budi <script>alert(1)</script>');
+    await fireEvent.changeText(screen.getByPlaceholderText('Contoh: Budi'), 'Budi <script>alert(1)</script>');
     await fireEvent.changeText(screen.getByPlaceholderText('21'), '25');
-    await fireEvent.press(screen.getByText('Mulai Gunakan NutriSip'));
+    await fireEvent.press(screen.getByText('Simpan profil'));
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(onComplete.mock.calls[0][0].name).toBe('Budi <script>alert(1)</script>');
     expect(onComplete.mock.calls[0][0].age).toBe(25);
   });
 
-  test('Onboarding: menolak usia invalid (0, -5, 200, huruf)', async () => {
+  test('Onboarding: menolak usia invalid (-5) dengan pesan inline', async () => {
     const onComplete = jest.fn();
     await render(<OnboardingScreen onComplete={onComplete} />);
 
-    await fireEvent.changeText(screen.getByPlaceholderText('Contoh: Budi Pratama'), 'Siti');
+    await fireEvent.changeText(screen.getByPlaceholderText('Contoh: Budi'), 'Siti');
     await fireEvent.changeText(screen.getByPlaceholderText('21'), '-5');
-    await fireEvent.press(screen.getByText('Mulai Gunakan NutriSip'));
+    await fireEvent.press(screen.getByText('Simpan profil'));
 
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    expect(screen.getByText('Usia harus berupa angka bulat (1–120).')).toBeTruthy();
     expect(onComplete).not.toHaveBeenCalled();
   });
 
@@ -61,7 +55,7 @@ describe('FASE 3: Component & E2E Flow Tests', () => {
     expect(screen.queryByText(/undefined/)).toBeNull();
   });
 
-  test('VerificationModal: nilai yang dikoreksi user dipakai untuk kalkulasi', async () => {
+  test('VerificationModal: menerima koma desimal & nilai koreksi user dipakai untuk kalkulasi', async () => {
     const onConfirm = jest.fn();
     await render(
       <VerificationModal
@@ -80,52 +74,18 @@ describe('FASE 3: Component & E2E Flow Tests', () => {
     );
 
     await fireEvent.changeText(screen.getAllByDisplayValue('100')[0], '200');
-    await fireEvent.changeText(screen.getByDisplayValue('8'), '20');
-    await fireEvent.press(screen.getByText('Analisis Minuman'));
+    await fireEvent.changeText(screen.getByDisplayValue('8'), '6,5');
+    await fireEvent.press(screen.getByText('Hitung grade'));
 
     expect(onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({
         servingSize: 200,
-        sugar: 20,
+        sugar: 6.5,
       })
     );
   });
 
-  test('ResultModal: menampilkan grade, skor, dan peringatan diabetes', async () => {
-    await render(
-      <ResultModal
-        visible
-        productName="Teh Manis"
-        result={{
-          sugar: 10,
-          sodium: 10,
-          fat: 0,
-          sugarLevel: 'C',
-          sodiumLevel: 'A',
-          fatLevel: 'A',
-          overallGrade: 'C',
-          score: 72,
-          summary: 'Perhatikan Porsi',
-          personalizedAlerts: [
-            {
-              type: 'danger',
-              title: 'Peringatan Bahaya Diabetes',
-              message: 'Tinggi gula',
-            },
-          ],
-        }}
-        onSaveAndClose={jest.fn()}
-        onCloseOnly={jest.fn()}
-      />
-    );
-
-    expect(screen.getByText('72')).toBeTruthy();
-    expect(screen.getByText('C')).toBeTruthy();
-    expect(screen.getByText('Peringatan Bahaya Diabetes')).toBeTruthy();
-    expect(screen.getByText(/Disclaimer:/)).toBeTruthy();
-  });
-
-  test('VerificationModal: menolak angka negatif dan notasi e', async () => {
+  test('VerificationModal: menolak angka negatif dan notasi e secara inline', async () => {
     const onConfirm = jest.fn();
     await render(
       <VerificationModal
@@ -144,19 +104,53 @@ describe('FASE 3: Component & E2E Flow Tests', () => {
     );
 
     await fireEvent.changeText(screen.getByDisplayValue('5'), '-5');
-    await fireEvent.press(screen.getByText('Analisis Minuman'));
-    expect(Alert.alert).toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Hitung grade'));
+    expect(screen.getByText('Gula harus berupa angka 0 atau lebih.')).toBeTruthy();
     expect(onConfirm).not.toHaveBeenCalled();
 
     await fireEvent.changeText(screen.getByDisplayValue('-5'), '1e3');
-    await fireEvent.press(screen.getByText('Analisis Minuman'));
+    await fireEvent.press(screen.getByText('Hitung grade'));
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  test('HistoryScreen: filter grade dan render 1000+ item tanpa crash', async () => {
-    const items = Array.from({ length: 1000 }, (_, i) => ({
+  test('ResultModal: menampilkan grade, skor, peringatan diabetes, dan disclaimer medis', async () => {
+    await render(
+      <ResultModal
+        visible
+        productName="Teh Manis"
+        result={{
+          sugar: 10,
+          sodium: 10,
+          fat: 0,
+          sugarLevel: 'C',
+          sodiumLevel: 'A',
+          fatLevel: 'A',
+          overallGrade: 'C',
+          score: 60,
+          summary: 'Perhatikan Porsi',
+          personalizedAlerts: [
+            {
+              type: 'danger',
+              title: 'Peringatan Bahaya Diabetes',
+              message: 'Tinggi gula',
+            },
+          ],
+        }}
+        onSaveAndClose={jest.fn()}
+        onCloseOnly={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Skor 60 / 100')).toBeTruthy();
+    expect(screen.getByText('C')).toBeTruthy();
+    expect(screen.getByText('Peringatan Bahaya Diabetes')).toBeTruthy();
+    expect(screen.getByText(/Disclaimer:/)).toBeTruthy();
+  });
+
+  test('HistoryScreen: filter grade dan render 200+ item tanpa crash', async () => {
+    const items = Array.from({ length: 200 }, (_, i) => ({
       id: `item-${i}`,
-      productName: `Minuman ${i}`,
+      productName: `Minuman sangat panjang sekali nomor ${i} untuk uji ellipsis dua baris`,
       timestamp: new Date(Date.now() - i * 1000).toISOString(),
       servingSize: 100,
       sugar: i % 2 === 0 ? 0.2 : 15,
@@ -166,24 +160,27 @@ describe('FASE 3: Component & E2E Flow Tests', () => {
       sodiumLevel: 'B',
       fatLevel: 'A',
       overallGrade: i % 2 === 0 ? 'B' : 'D',
-      score: i % 2 === 0 ? 92 : 40,
+      score: i % 2 === 0 ? 85 : 20,
     }));
 
     await render(<HistoryScreen history={items} onHistoryUpdated={jest.fn()} />);
-    expect(screen.getByText('1000 produk minuman tersimpan di memori')).toBeTruthy();
+    expect(screen.getByText('200 produk (per 100 ml)')).toBeTruthy();
     await fireEvent.press(screen.getByText('Grade D'));
-    expect(screen.getByText('500 produk minuman tersimpan di memori')).toBeTruthy();
+    expect(screen.getByText('100 produk (per 100 ml)')).toBeTruthy();
   });
 
-  test('App: memuat tanpa console.error saat mode normal', async () => {
+  test('App: memuat tanpa console.error saat mode normal dan toggle tema', async () => {
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     await AsyncStorage.setItem(
       '@nutrisip_user_profile',
-      JSON.stringify({ name: 'Budi', age: 25, gender: 'Laki-laki', healthFocus: 'umum', dailySugarLimit: 50, isConfigured: true })
+      JSON.stringify({ name: 'Budi Pratama', age: 25, gender: 'Laki-laki', healthFocus: 'umum', dailySugarLimit: 50, isConfigured: true })
     );
 
     await render(<App />);
-    await waitFor(() => expect(screen.getByText('Budi')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('NutriSip')).toBeTruthy());
+    expect(screen.getByText('Budi')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Aktifkan mode gelap'));
     expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 });

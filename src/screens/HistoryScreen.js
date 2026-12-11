@@ -1,155 +1,194 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   FlatList,
-  Alert,
+  TextInput,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
-import { NUTRI_COLORS } from '../services/nutritionCalculator';
+import { ConfirmDialog } from '../components/FeedbackUI';
+import {
+  getTheme,
+  TYPE,
+  SPACE,
+  RADIUS,
+  HAIRLINE,
+  formatDecimalId,
+  formatDateId,
+} from '../theme';
 
-export default function HistoryScreen({ history, isDarkMode = false, onHistoryUpdated }) {
+export default function HistoryScreen({
+  history,
+  isDarkMode = false,
+  onHistoryUpdated,
+  onDeleteItemWithUndo,
+  onNavigateToScan,
+  onShowToast,
+}) {
+  const t = getTheme(isDarkMode);
   const [selectedFilter, setSelectedFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'lowestScore'
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
-  const filteredHistory = history.filter(item => {
-    if (selectedFilter === 'ALL') return true;
-    return item.overallGrade === selectedFilter;
-  });
+  const safeHistory = useMemo(() => (Array.isArray(history) ? history : []), [history]);
 
-  const handleDeleteItem = (id, name) => {
-    Alert.alert('Hapus Riwayat', `Apakah Anda yakin ingin menghapus "${name}" dari riwayat pindaian minuman?`, [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: async () => {
-          const updated = await storageService.deleteScanItem(id);
-          onHistoryUpdated(updated);
-        },
-      },
-    ]);
-  };
+  const filteredHistory = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = safeHistory.filter(item => {
+      if (selectedFilter !== 'ALL' && item.overallGrade !== selectedFilter) return false;
+      if (q && !(item.productName || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
 
-  const handleClearAll = () => {
-    if (history.length === 0) return;
-    Alert.alert('Kosongkan Riwayat', 'Hapus semua riwayat pindaian minuman dari AsyncStorage?', [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Kosongkan',
-        style: 'destructive',
-        onPress: async () => {
-          const updated = await storageService.clearScanHistory();
-          onHistoryUpdated(updated);
-        },
-      },
-    ]);
+    if (sortBy === 'lowestScore') {
+      return [...list].sort((a, b) => (Number(a.score) || 0) - (Number(b.score) || 0));
+    }
+    return list;
+  }, [safeHistory, selectedFilter, searchQuery, sortBy]);
+
+  const handleConfirmClearAll = async () => {
+    setConfirmClearAll(false);
+    const updated = await storageService.clearScanHistory();
+    onHistoryUpdated(updated);
+    if (onShowToast) onShowToast('Semua riwayat dihapus');
   };
 
   const renderItem = ({ item }) => {
-    const gradeColor = NUTRI_COLORS[item.overallGrade]?.hex || '#22c55e';
-    const parsedDate = item.timestamp ? new Date(item.timestamp) : null;
-    const dateFormatted =
-      parsedDate && !Number.isNaN(parsedDate.getTime())
-        ? parsedDate.toLocaleDateString('id-ID', {
-            day: 'numeric',
-            month: 'short',
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : 'Tanggal tidak valid';
+    const gradeColor = t.grade[item.overallGrade] || t.muted;
+    const sugarWarn = item.sugarLevel === 'C' || item.sugarLevel === 'D';
+    const sodiumWarn = item.sodiumLevel === 'C' || item.sodiumLevel === 'D';
+    const fatWarn = item.fatLevel === 'C' || item.fatLevel === 'D';
 
     return (
-      <View style={[styles.card, isDarkMode && styles.cardDark]}>
-        <View style={styles.cardHeader}>
-          <View style={[styles.gradeBadge, { backgroundColor: gradeColor }]}>
-            <Text style={styles.gradeText}>{item.overallGrade}</Text>
-          </View>
-          <View style={styles.headerInfo}>
-            <Text style={[styles.productName, isDarkMode && styles.textDarkPrimary]} numberOfLines={1}>
-              {item.productName}
+      <View style={[styles.row, { borderBottomColor: t.border }]}>
+        <View style={[styles.gradeBadge, { borderColor: gradeColor }]}>
+          <Text style={[TYPE.subMedium, { color: gradeColor, fontWeight: '600' }]}>
+            {item.overallGrade}
+          </Text>
+        </View>
+
+        <View style={styles.rowCenter}>
+          <Text style={[TYPE.bodyMedium, { color: t.text }]} numberOfLines={2}>
+            {item.productName}
+          </Text>
+          <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+            {formatDateId(item.timestamp)} ({item.servingSize || 100} ml)
+          </Text>
+
+          <View style={styles.nutrientLine}>
+            <Text style={[TYPE.caption, { color: sugarWarn ? t.grade[item.sugarLevel] : t.muted }]}>
+              Gula {formatDecimalId(item.sugar, 1)} g ({item.sugarLevel})
             </Text>
-            <Text style={styles.dateText}>{dateFormatted} • {item.servingSize || 100}ml</Text>
+            <Text style={[TYPE.caption, { color: sodiumWarn ? t.grade[item.sodiumLevel] : t.muted }]}>
+              Natrium {formatDecimalId(item.sodium, 0)} mg ({item.sodiumLevel})
+            </Text>
+            <Text style={[TYPE.caption, { color: fatWarn ? t.grade[item.fatLevel] : t.muted }]}>
+              Lemak {formatDecimalId(item.fat, 1)} g ({item.fatLevel})
+            </Text>
           </View>
+        </View>
 
-          <View style={[styles.scorePill, isDarkMode && styles.scorePillDark]}>
-            <Text style={[styles.scoreText, isDarkMode && styles.textDarkPrimary]}>{item.score}</Text>
-            <Text style={styles.scoreSub}>pts</Text>
-          </View>
-
+        <View style={styles.rowRight}>
+          <Text style={[TYPE.subMedium, { color: t.text }]}>{item.score}</Text>
           <TouchableOpacity
             style={styles.deleteBtn}
-            onPress={() => handleDeleteItem(item.id, item.productName)}
+            onPress={() => {
+              if (onDeleteItemWithUndo) {
+                onDeleteItemWithUndo(item);
+              } else {
+                storageService.deleteScanItem(item.id).then(onHistoryUpdated);
+              }
+            }}
             accessibilityRole="button"
             accessibilityLabel={`Hapus ${item.productName}`}
           >
-            <Ionicons name="trash-outline" size={16} color="#94a3b8" />
+            <Ionicons name="trash-outline" size={18} color={t.muted} />
           </TouchableOpacity>
-        </View>
-
-        {/* 3 Nutrient values chips */}
-        <View style={[styles.nutrientChips, isDarkMode && styles.nutrientChipsDark]}>
-          <View style={styles.chipItem}>
-            <Text style={styles.chipLabel}>Gula:</Text>
-            <Text style={[styles.chipVal, { color: NUTRI_COLORS[item.sugarLevel]?.hex || '#334155' }]}>
-              {item.sugar}g ({item.sugarLevel})
-            </Text>
-          </View>
-
-          <View style={styles.chipItem}>
-            <Text style={styles.chipLabel}>Natrium:</Text>
-            <Text style={[styles.chipVal, { color: NUTRI_COLORS[item.sodiumLevel]?.hex || '#334155' }]}>
-              {item.sodium}mg ({item.sodiumLevel})
-            </Text>
-          </View>
-
-          <View style={styles.chipItem}>
-            <Text style={styles.chipLabel}>Lemak:</Text>
-            <Text style={[styles.chipVal, { color: NUTRI_COLORS[item.fatLevel]?.hex || '#334155' }]}>
-              {item.fat}g ({item.fatLevel})
-            </Text>
-          </View>
         </View>
       </View>
     );
   };
 
   return (
-    <View style={[styles.container, isDarkMode && styles.containerDark]}>
-      {/* Top Header Row */}
-      <View style={styles.topRow}>
-        <View>
-          <Text style={[styles.title, isDarkMode && styles.textDarkPrimary]}>Riwayat Pindaian Minuman</Text>
-          <Text style={[styles.subTitle, isDarkMode && styles.textDarkSecondary]}>
-            {filteredHistory.length} produk minuman tersimpan di memori
+    <View style={[styles.container, { backgroundColor: t.bg }]}>
+      <View style={styles.headerBlock}>
+        <Text style={[TYPE.h1, { color: t.text }]}>Riwayat</Text>
+        <View style={styles.subRow}>
+          <Text style={[TYPE.caption, { color: t.muted }]}>
+            {filteredHistory.length} produk (per 100 ml)
           </Text>
+          {safeHistory.length > 0 ? (
+            <TouchableOpacity
+              onPress={() => setConfirmClearAll(true)}
+              style={styles.clearBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus semua riwayat"
+            >
+              <Text style={[TYPE.captionMedium, { color: t.danger }]}>Hapus semua</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
-
-        {history.length > 0 && (
-          <TouchableOpacity onPress={handleClearAll} style={styles.clearBtn}>
-            <Text style={styles.clearBtnText}>Hapus Semua</Text>
-          </TouchableOpacity>
-        )}
       </View>
 
-      {/* Filter Tabs */}
-      <View style={styles.filterRow}>
-        {['ALL', 'A', 'B', 'C', 'D'].map(grade => (
+      {/* Search & Sort */}
+      {safeHistory.length > 3 ? (
+        <View style={styles.searchRow}>
+          <TextInput
+            style={[
+              styles.searchInput,
+              { color: t.text, backgroundColor: t.surface, borderColor: t.border },
+            ]}
+            placeholder="Cari nama minuman..."
+            placeholderTextColor={t.muted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            accessibilityLabel="Cari nama minuman"
+          />
           <TouchableOpacity
-            key={grade}
-            style={[styles.filterTab, selectedFilter === grade && styles.filterTabActive]}
-            onPress={() => setSelectedFilter(grade)}
+            style={[styles.sortBtn, { borderColor: t.border }]}
+            onPress={() => setSortBy(prev => (prev === 'newest' ? 'lowestScore' : 'newest'))}
+            accessibilityRole="button"
+            accessibilityLabel="Ubah urutan riwayat"
           >
-            <Text style={[styles.filterTabText, selectedFilter === grade && styles.filterTabTextActive]}>
-              {grade === 'ALL' ? 'Semua' : `Grade ${grade}`}
+            <Text style={[TYPE.captionMedium, { color: t.text }]}>
+              {sortBy === 'newest' ? 'Terbaru' : 'Skor terendah'}
             </Text>
           </TouchableOpacity>
-        ))}
+        </View>
+      ) : null}
+
+      {/* Text Filter Tabs */}
+      <View style={[styles.filterRow, { borderBottomColor: t.border }]}>
+        {['ALL', 'A', 'B', 'C', 'D'].map(grade => {
+          const active = selectedFilter === grade;
+          return (
+            <TouchableOpacity
+              key={grade}
+              style={[
+                styles.filterTab,
+                active && { borderBottomWidth: 2, borderBottomColor: t.text },
+              ]}
+              onPress={() => setSelectedFilter(grade)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+            >
+              <Text
+                style={[
+                  TYPE.subMedium,
+                  { color: active ? t.text : t.muted },
+                ]}
+              >
+                {grade === 'ALL' ? 'Semua' : `Grade ${grade}`}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
-      {/* History List */}
       <FlatList
         data={filteredHistory}
         keyExtractor={item => item.id}
@@ -157,14 +196,34 @@ export default function HistoryScreen({ history, isDarkMode = false, onHistoryUp
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <MaterialCommunityIcons name="cup-water" size={48} color="#cbd5e1" />
-            <Text style={styles.emptyTitle}>Belum Ada Riwayat Pindaian Minuman</Text>
-            <Text style={styles.emptySub}>
-              Mulai memotret botol atau kaleng minuman kemasan untuk melihat hasil analisis gizinya.
+          <View style={styles.emptyBox}>
+            <Text style={[TYPE.bodyMedium, { color: t.text }]}>Belum ada riwayat</Text>
+            <Text style={[TYPE.sub, { color: t.muted, textAlign: 'center', marginTop: SPACE.xs }]}>
+              Pindai label minuman kemasan untuk menyimpan dan memantau gizinya di sini.
             </Text>
+            {onNavigateToScan ? (
+              <TouchableOpacity
+                style={[styles.emptyBtn, { borderColor: t.border }]}
+                onPress={onNavigateToScan}
+                accessibilityRole="button"
+                accessibilityLabel="Mulai pindai minuman"
+              >
+                <Text style={[TYPE.subMedium, { color: t.text }]}>Pindai minuman</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         }
+      />
+
+      <ConfirmDialog
+        visible={confirmClearAll}
+        title="Hapus semua riwayat?"
+        message="Seluruh catatan minuman di perangkat ini akan dihapus permanen."
+        confirmLabel="Hapus semua"
+        destructive
+        isDarkMode={isDarkMode}
+        onCancel={() => setConfirmClearAll(false)}
+        onConfirm={handleConfirmClearAll}
       />
     </View>
   );
@@ -173,182 +232,107 @@ export default function HistoryScreen({ history, isDarkMode = false, onHistoryUp
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 16,
-    paddingTop: 12,
   },
-  topRow: {
+  headerBlock: {
+    paddingHorizontal: SPACE.screen,
+    paddingTop: SPACE.lg,
+    paddingBottom: SPACE.sm,
+  },
+  subRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  subTitle: {
-    fontSize: 12,
-    color: '#64748b',
     marginTop: 2,
   },
   clearBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingLeft: SPACE.md,
   },
-  clearBtnText: {
-    fontSize: 12,
-    color: '#ef4444',
-    fontWeight: '600',
+  searchRow: {
+    flexDirection: 'row',
+    paddingHorizontal: SPACE.screen,
+    gap: SPACE.sm,
+    marginBottom: SPACE.sm,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: SPACE.md,
+    fontSize: 14,
+  },
+  sortBtn: {
+    height: 40,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: SPACE.md,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   filterRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 14,
+    paddingHorizontal: SPACE.screen,
+    borderBottomWidth: HAIRLINE,
+    gap: SPACE.lg,
   },
   filterTab: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: '#f1f5f9',
-  },
-  filterTabActive: {
-    backgroundColor: '#16a34a',
-  },
-  filterTabText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  filterTabTextActive: {
-    color: '#ffffff',
+    minHeight: 40,
+    justifyContent: 'center',
   },
   listContent: {
-    paddingBottom: 30,
-    gap: 10,
+    paddingHorizontal: SPACE.screen,
+    paddingBottom: 32,
   },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardHeader: {
+  row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
+    alignItems: 'flex-start',
+    paddingVertical: SPACE.md,
+    borderBottomWidth: HAIRLINE,
+    gap: SPACE.md,
   },
   gradeBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.control,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
-  },
-  gradeText: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#ffffff',
-  },
-  headerInfo: {
-    flex: 1,
-  },
-  productName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  dateText: {
-    fontSize: 11,
-    color: '#94a3b8',
     marginTop: 2,
   },
-  scorePill: {
+  rowCenter: {
+    flex: 1,
+  },
+  nutrientLine: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    backgroundColor: '#f1f5f9',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    marginRight: 6,
-    gap: 2,
+    flexWrap: 'wrap',
+    gap: SPACE.md,
+    marginTop: SPACE.xs,
   },
-  scoreText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#1e293b',
-  },
-  scoreSub: {
-    fontSize: 9,
-    color: '#64748b',
+  rowRight: {
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: SPACE.xs,
   },
   deleteBtn: {
-    padding: 6,
-  },
-  nutrientChips: {
-    flexDirection: 'row',
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    padding: 8,
-    justifyContent: 'space-around',
-  },
-  chipItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  chipLabel: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  chipVal: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  emptyContainer: {
-    alignItems: 'center',
+    width: 44,
+    height: 44,
+    alignItems: 'flex-end',
     justifyContent: 'center',
-    paddingVertical: 50,
-    gap: 10,
   },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#475569',
+  emptyBox: {
+    paddingVertical: 48,
+    paddingHorizontal: SPACE.screen,
+    alignItems: 'center',
   },
-  emptySub: {
-    fontSize: 12,
-    color: '#94a3b8',
-    textAlign: 'center',
-    paddingHorizontal: 30,
-    lineHeight: 17,
-  },
-  containerDark: {
-    backgroundColor: '#0f172a',
-  },
-  cardDark: {
-    backgroundColor: '#1e293b',
-    borderColor: '#334155',
-  },
-  scorePillDark: {
-    backgroundColor: '#334155',
-  },
-  nutrientChipsDark: {
-    backgroundColor: '#0f172a',
-  },
-  textDarkPrimary: {
-    color: '#f8fafc',
-  },
-  textDarkSecondary: {
-    color: '#94a3b8',
+  emptyBtn: {
+    marginTop: SPACE.lg,
+    height: 44,
+    paddingHorizontal: SPACE.lg,
+    borderRadius: RADIUS.control,
+    borderWidth: HAIRLINE,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

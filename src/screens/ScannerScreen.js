@@ -1,57 +1,48 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Image,
-  Alert,
   ActivityIndicator,
   ScrollView,
   Platform,
   Linking,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import VerificationModal from '../components/VerificationModal';
 import ResultModal from '../components/ResultModal';
 import WebCameraModal from '../components/WebCameraModal';
+import { ConfirmDialog } from '../components/FeedbackUI';
 import { calculateNutriGrade } from '../services/nutritionCalculator';
 import { storageService } from '../services/storage';
 import { extractNutritionFromImage } from '../services/visionOcr';
 import { findBestDatasetMatch, saveToCustomDataset } from '../services/datasetMatcher';
 import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
+import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
-// Contoh sampel uji coba cepat kategori produk minuman (berdasarkan dataset per 100 ml)
 const PRESET_BEVERAGE_SAMPLES = SEED_BEVERAGE_DATASET.slice(0, 4);
 
 export default function ScannerScreen({ userProfile, isDarkMode = false, onScanSaved }) {
+  const t = getTheme(isDarkMode);
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedImageBase64, setSelectedImageBase64] = useState(null);
   const [selectedImageMimeType, setSelectedImageMimeType] = useState('image/jpeg');
   const [analyzing, setAnalyzing] = useState(false);
   const [showWebCamera, setShowWebCamera] = useState(false);
+  const cancelAnalysisRef = useRef(false);
 
-  // Pulihkan hasil kamera Android jika MainActivity sempat dimatikan OS
-  useEffect(() => {
-    if (Platform.OS !== 'android' || !ImagePicker.getPendingResultAsync) return;
-    ImagePicker.getPendingResultAsync().then(pending => {
-      if (pending && !pending.canceled && pending.assets?.length) {
-        const asset = pending.assets[0];
-        setSelectedImage(asset.uri);
-        setSelectedImageBase64(asset.base64 || null);
-        setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
-      }
-    }).catch(() => {});
-  }, []);
-
-  const showAlert = (title, message, buttons) => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && (!buttons || buttons.length <= 1)) {
-      window.alert(`${title}\n\n${message}`);
-      return;
-    }
-    Alert.alert(title, message, buttons);
-  };
+  // Dialog state (cross-platform)
+  const [dialog, setDialog] = useState({
+    visible: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Tutup',
+    cancelLabel: null,
+    onConfirm: null,
+  });
 
   // Modals state
   const [showVerificationModal, setShowVerificationModal] = useState(false);
@@ -59,14 +50,50 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
   const [showResultModal, setShowResultModal] = useState(false);
   const [calculationResult, setCalculationResult] = useState(null);
 
-  // Ambil gambar kemasan minuman dari kamera
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !ImagePicker.getPendingResultAsync) return;
+    ImagePicker.getPendingResultAsync()
+      .then(pending => {
+        if (pending && !pending.canceled && pending.assets?.length) {
+          const asset = pending.assets[0];
+          setSelectedImage(asset.uri);
+          setSelectedImageBase64(asset.base64 || null);
+          setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const openInfoDialog = (title, message, confirmLabel = 'Tutup', cancelLabel = null, onConfirm = null) => {
+    setDialog({
+      visible: true,
+      title,
+      message,
+      confirmLabel,
+      cancelLabel,
+      onConfirm: onConfirm || (() => setDialog(prev => ({ ...prev, visible: false }))),
+    });
+  };
+
+  const openManualVerification = () => {
+    setOcrData({
+      productName: '',
+      servingSize: 250,
+      packageSize: 250,
+      sugar: 0,
+      sodium: 0,
+      fat: 0,
+      source: 'manual',
+    });
+    setShowVerificationModal(true);
+  };
+
   const handleTakePhoto = async () => {
     if (Platform.OS === 'web') {
       if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
         setShowWebCamera(true);
         return;
       }
-      // Fallback file/camera input tanpa await izin agar user gesture tetap valid di browser
       try {
         const result = await ImagePicker.launchCameraAsync({
           mediaTypes: ['images'],
@@ -79,7 +106,16 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
           setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
         }
       } catch {
-        showAlert('Kamera Tidak Tersedia', 'Silakan gunakan tombol Unggah Galeri untuk memilih foto.');
+        openInfoDialog(
+          'Kamera tidak tersedia',
+          'Browser ini tidak mengizinkan akses kamera langsung. Pilih foto dari galeri atau gunakan sampel di bawah.',
+          'Pilih dari galeri',
+          'Tutup',
+          () => {
+            setDialog(prev => ({ ...prev, visible: false }));
+            handlePickFromGallery();
+          }
+        );
       }
       return;
     }
@@ -91,19 +127,30 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         const req = await ImagePicker.requestCameraPermissionsAsync();
         granted = req.granted;
         if (!granted && req.canAskAgain === false) {
-          Alert.alert(
-            'Izin Kamera Diblokir',
-            'Aktifkan izin Kamera untuk NutriSip di Pengaturan perangkat Anda.',
-            [
-              { text: 'Batal', style: 'cancel' },
-              { text: 'Buka Pengaturan', onPress: () => Linking.openSettings() },
-            ]
+          openInfoDialog(
+            'Izin kamera diperlukan',
+            'NutriSip memerlukan kamera untuk memotret label gizi. Aktifkan izin di Pengaturan atau gunakan galeri.',
+            'Buka Pengaturan',
+            'Pakai galeri',
+            () => {
+              setDialog(prev => ({ ...prev, visible: false }));
+              Linking.openSettings();
+            }
           );
           return;
         }
       }
       if (!granted) {
-        Alert.alert('Izin Ditolak', 'Aplikasi memerlukan izin kamera untuk memotret botol/kaleng minuman.');
+        openInfoDialog(
+          'Izin kamera ditolak',
+          'Anda tetap bisa memilih foto dari galeri atau mencoba daftar sampel minuman.',
+          'Pilih dari galeri',
+          'Tutup',
+          () => {
+            setDialog(prev => ({ ...prev, visible: false }));
+            handlePickFromGallery();
+          }
+        );
         return;
       }
 
@@ -114,25 +161,29 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         base64: true,
       });
 
-      if (!result.canceled && result.assets && result.assets.length > 0) {
+      if (!result.canceled && result.assets?.length) {
         const asset = result.assets[0];
         setSelectedImage(asset.uri);
         setSelectedImageBase64(asset.base64 || null);
         setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
       }
-    } catch (e) {
-      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error(e);
-      Alert.alert('Error Kamera', 'Gagal membuka kamera perangkat. Pastikan izin kamera aktif atau gunakan Unggah Galeri.');
+    } catch {
+      openInfoDialog(
+        'Gagal membuka kamera',
+        'Periksa izin kamera perangkat atau pilih foto dari galeri.'
+      );
     }
   };
 
-  // Pilih gambar kemasan minuman dari galeri
   const handlePickFromGallery = async () => {
     try {
       if (Platform.OS !== 'web') {
         const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!permissionResult.granted) {
-          Alert.alert('Izin Ditolak', 'Aplikasi memerlukan izin galeri untuk memilih foto kemasan minuman.');
+          openInfoDialog(
+            'Izin galeri ditolak',
+            'Aktifkan izin galeri untuk memilih foto kemasan, atau isi angka secara manual.'
+          );
           return;
         }
       }
@@ -144,23 +195,22 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         base64: true,
       });
 
-      if (!result.canceled && result.assets && result.assets.length > 0) {
+      if (!result.canceled && result.assets?.length) {
         const asset = result.assets[0];
         setSelectedImage(asset.uri);
         setSelectedImageBase64(asset.base64 || null);
         setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
       }
-    } catch (e) {
-      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error(e);
-      showAlert('Error', 'Gagal membuka galeri perangkat.');
+    } catch {
+      openInfoDialog('Gagal membuka galeri', 'Coba pilih ulang gambar atau isi angka manual.');
     }
   };
 
-  // Gunakan Preset Sampel Minuman untuk pengujian langsung
   const handleSelectPreset = preset => {
     setOcrData({
       productName: preset.name,
       servingSize: preset.servingSize,
+      packageSize: preset.servingSize,
       sugar: preset.sugar,
       sodium: preset.sodium,
       fat: preset.fat,
@@ -171,29 +221,26 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
     setShowVerificationModal(true);
   };
 
-  // Eksekusi Langkah 2: OCR AI Vision + Pencocokan Dataset -> Membuka Titik Kendali (Langkah 3)
   const handleStartAnalysis = async () => {
     if (!selectedImage || !selectedImageBase64) {
-      Alert.alert(
-        'Foto Belum Dipilih',
-        'Silakan ambil foto atau unggah gambar label nutrisi minuman terlebih dahulu, atau pilih sampel cepat di bawah.'
-      );
+      openManualVerification();
       return;
     }
 
     if (analyzing || showVerificationModal) return;
+    cancelAnalysisRef.current = false;
     setAnalyzing(true);
     try {
       const ocrResult = await extractNutritionFromImage({
         base64: selectedImageBase64,
         mimeType: selectedImageMimeType,
       });
+      if (cancelAnalysisRef.current) return;
 
-      // Prioritaskan angka langsung dari foto jika tabel Informasi Nilai Gizi terlihat.
-      // Gunakan pencocokan dataset hanya sebagai fallback jika tabel gizi tidak terlihat di foto.
       if (ocrResult.isTableVisible) {
         setOcrData({
           ...ocrResult,
+          packageSize: ocrResult.servingSize,
           source: 'ocr',
         });
       } else {
@@ -203,6 +250,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
           setOcrData({
             productName: matched.name,
             servingSize: matched.servingSize,
+            packageSize: matched.servingSize,
             sugar: matched.sugar,
             sodium: matched.sodium,
             fat: matched.fat,
@@ -211,39 +259,35 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         } else {
           setOcrData({
             ...ocrResult,
+            packageSize: ocrResult.servingSize,
             source: 'ocr',
           });
         }
       }
       setShowVerificationModal(true);
     } catch (error) {
+      if (cancelAnalysisRef.current) return;
       if (error.code === 'API_KEY_MISSING') {
-        Alert.alert(
-          'API Key Gemini Belum Diatur',
-          'Untuk membaca foto kemasan otomatis dengan AI Vision, masukkan Gemini API Key di tab Profil (atau atur EXPO_PUBLIC_GEMINI_API_KEY di .env).\n\nAnda tetap bisa mengisi atau memverifikasi data secara manual.',
-          [
-            { text: 'Tutup', style: 'cancel' },
-            {
-              text: 'Isi Manual',
-              onPress: () => {
-                setOcrData({
-                  productName: '',
-                  servingSize: 100,
-                  sugar: 0,
-                  sodium: 0,
-                  fat: 0,
-                  source: 'manual',
-                });
-                setShowVerificationModal(true);
-              },
-            },
-          ]
+        openInfoDialog(
+          'Kunci OCR belum diatur',
+          'Masukkan Gemini API Key di tab Profil untuk pembacaan otomatis, atau isi angka dari label secara manual.',
+          'Isi manual',
+          'Tutup',
+          () => {
+            setDialog(prev => ({ ...prev, visible: false }));
+            openManualVerification();
+          }
         );
       } else {
-        console.error('OCR Error:', error);
-        Alert.alert(
-          'Gagal Membaca Gambar',
-          error.message || 'Pastikan foto label Informasi Nilai Gizi terlihat jelas dan koneksi internet aktif.'
+        openInfoDialog(
+          'Gagal membaca gambar',
+          error.message || 'Pastikan foto label terlihat jelas, atau isi angka secara manual.',
+          'Isi manual',
+          'Tutup',
+          () => {
+            setDialog(prev => ({ ...prev, visible: false }));
+            openManualVerification();
+          }
         );
       }
     } finally {
@@ -251,11 +295,8 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
     }
   };
 
-  // Eksekusi Langkah 4 & 5 (Kalkulasi Skor Minuman) -> Membuka Langkah 6 (Hasil)
   const handleConfirmCalculation = async verifiedData => {
     setShowVerificationModal(false);
-
-    // Simpan ke dataset lokal agar pemindaian berikutnya untuk produk sama konsisten
     await saveToCustomDataset(verifiedData);
 
     const calculated = calculateNutriGrade({
@@ -268,7 +309,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
     });
 
     if (!calculated.isValid) {
-      Alert.alert('Input Tidak Valid', calculated.validationError || 'Periksa kembali angka gizi.');
+      openInfoDialog('Input tidak valid', calculated.validationError || 'Periksa kembali angka gizi.');
       return;
     }
 
@@ -281,7 +322,6 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
     setShowResultModal(true);
   };
 
-  // Simpan ke AsyncStorage
   const handleSaveToHistory = async () => {
     if (!calculationResult) return;
 
@@ -289,7 +329,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       id: 'drink-scan-' + Date.now(),
       productName: calculationResult.productName,
       timestamp: new Date().toISOString(),
-      imageUri: null, // Jangan simpan URI gambar permanen untuk privasi/data minimization
+      imageUri: null,
       servingSize: calculationResult.servingSize,
       packageSize: calculationResult.packageSize,
       totalPackageSugar: calculationResult.totalPackageSugar,
@@ -308,117 +348,133 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
     await storageService.addScanItem(historyItem);
     setShowResultModal(false);
     if (onScanSaved) onScanSaved();
-    Alert.alert('Tersimpan', 'Hasil analisis minuman berhasil disimpan ke Riwayat.');
   };
 
   return (
     <ScrollView
-      style={[styles.container, isDarkMode && styles.containerDark]}
-      contentContainerStyle={styles.contentContainer}
+      style={[styles.container, { backgroundColor: t.bg }]}
+      contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* Title Header */}
-      <View style={styles.titleSection}>
-        <Text style={[styles.heading, isDarkMode && styles.textDarkPrimary]}>Pindai Label Minuman Kemasan</Text>
-        <Text style={styles.subheading}>
-          Arahkan kamera ke bagian tabel Informasi Nilai Gizi pada botol, kaleng, atau kotak minuman kemasan Anda
-        </Text>
-      </View>
+      <Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
+        Langkah 1 dari 3 · Ambil atau pilih foto
+      </Text>
+      <Text style={[TYPE.h1, { color: t.text, marginBottom: SPACE.md }]}>
+        Pindai label gizi
+      </Text>
 
-      {/* Viewfinder / Camera Frame Minuman */}
-      <View style={styles.viewfinderContainer}>
+      {/* Minimal Viewfinder Frame */}
+      <View style={[styles.viewfinder, { borderColor: t.border }]}>
         {selectedImage ? (
-          <Image source={{ uri: selectedImage }} style={styles.previewImage} resizeMode="cover" />
+          <Image source={{ uri: selectedImage }} style={styles.previewImg} resizeMode="cover" />
         ) : (
-          <View style={styles.placeholderBox}>
-            <MaterialCommunityIcons name="cup-water" size={48} color="#22c55e" />
-            <Text style={styles.placeholderText}>Kotak Bidik Nutrisi Minuman</Text>
-            <Text style={styles.placeholderSub}>Posisikan tabel nutrisi kemasan minuman di sini</Text>
+          <View style={styles.placeholder}>
+            <View style={[styles.thinFrame, { borderColor: 'rgba(255,255,255,0.65)' }]} />
+            <Text style={[TYPE.sub, { color: '#FFFFFF', textAlign: 'center', paddingHorizontal: SPACE.xl }]}>
+              Luruskan tabel Informasi Nilai Gizi di dalam bingkai
+            </Text>
           </View>
         )}
-
-        {/* Laser Corner Overlays */}
-        <View style={[styles.corner, styles.cornerTL]} />
-        <View style={[styles.corner, styles.cornerTR]} />
-        <View style={[styles.corner, styles.cornerBL]} />
-        <View style={[styles.corner, styles.cornerBR]} />
-
-        {/* Scan line effect */}
-        <View style={styles.scanLine} />
       </View>
 
-      {/* Status Bar */}
-      <View style={styles.statusCard}>
-        <View style={styles.statusLeft}>
-          <Ionicons name="checkmark-circle" size={18} color="#16a34a" />
-          <Text style={styles.statusText}>
-            {selectedImage ? 'Foto Kemasan Minuman Siap' : 'Siap Memotret Label Minuman'}
-          </Text>
-        </View>
-
-        {selectedImage && (
+      {selectedImage ? (
+        <View style={styles.photoStatus}>
+          <Text style={[TYPE.caption, { color: t.muted }]}>Foto siap dianalisis</Text>
           <TouchableOpacity
             onPress={() => {
               setSelectedImage(null);
               setSelectedImageBase64(null);
             }}
-            style={styles.changePhotoBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Hapus foto terpilih"
           >
-            <Text style={styles.changePhotoText}>Ganti Foto</Text>
+            <Text style={[TYPE.captionMedium, { color: t.danger }]}>Hapus foto</Text>
           </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Action Buttons: Kamera & Galeri */}
-      <View style={styles.buttonRow}>
-        <TouchableOpacity style={styles.actionBtn} onPress={handleTakePhoto} activeOpacity={0.8}>
-          <Ionicons name="camera" size={20} color="#166534" />
-          <Text style={styles.actionBtnText}>Buka Kamera</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.actionBtn} onPress={handlePickFromGallery} activeOpacity={0.8}>
-          <Ionicons name="images-outline" size={20} color="#166534" />
-          <Text style={styles.actionBtnText}>Unggah Galeri</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Shortcut Sample Bar Khusus Minuman */}
-      <View style={styles.presetSection}>
-        <Text style={styles.presetHeading}>Coba Cepat Sampel Minuman Populer:</Text>
-        <View style={styles.presetChips}>
-          {PRESET_BEVERAGE_SAMPLES.map((sample, idx) => (
-            <TouchableOpacity
-              key={idx}
-              style={styles.chip}
-              onPress={() => handleSelectPreset(sample)}
-            >
-              <Text style={styles.chipText}>{sample.name.split(' (')[0]}</Text>
-            </TouchableOpacity>
-          ))}
         </View>
+      ) : null}
+
+      {/* Uniform Action Buttons */}
+      <View style={styles.btnRow}>
+        <TouchableOpacity
+          style={[styles.secondaryBtn, { borderColor: t.border }]}
+          onPress={handleTakePhoto}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Ambil foto"
+        >
+          <Ionicons name="camera-outline" size={18} color={t.text} />
+          <Text style={[TYPE.subMedium, { color: t.text }]}>Ambil foto</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.secondaryBtn, { borderColor: t.border }]}
+          onPress={handlePickFromGallery}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Pilih dari galeri"
+        >
+          <Ionicons name="images-outline" size={18} color={t.text} />
+          <Text style={[TYPE.subMedium, { color: t.text }]}>Pilih dari galeri</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* Main Analyze CTA Button */}
-      <TouchableOpacity
-        style={[styles.analyzeBtn, analyzing && styles.analyzeBtnDisabled]}
-        onPress={handleStartAnalysis}
-        disabled={analyzing}
-        activeOpacity={0.85}
-      >
-        {analyzing ? (
-          <ActivityIndicator color="#ffffff" size="small" />
-        ) : (
-          <>
-            <MaterialCommunityIcons name="lightning-bolt" size={22} color="#ffffff" style={{ marginRight: 6 }} />
-            <Text style={styles.analyzeBtnText}>Analisis Nutrisi Minuman Sekarang</Text>
-          </>
-        )}
-      </TouchableOpacity>
+      {/* Primary Action */}
+      {analyzing ? (
+        <View style={[styles.loadingRow, { borderColor: t.border, backgroundColor: t.surface }]}>
+          <ActivityIndicator size="small" color={t.text} />
+          <Text style={[TYPE.sub, { color: t.text, flex: 1 }]}>Membaca tabel gizi...</Text>
+          <TouchableOpacity
+            onPress={() => {
+              cancelAnalysisRef.current = true;
+              setAnalyzing(false);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Batalkan analisis"
+          >
+            <Text style={[TYPE.subMedium, { color: t.danger }]}>Batal</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <TouchableOpacity
+          style={[styles.primaryBtn, { backgroundColor: t.text }]}
+          onPress={handleStartAnalysis}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={selectedImage ? 'Analisis label foto' : 'Isi angka manual'}
+        >
+          <Text style={[TYPE.bodyMedium, { color: t.bg }]}>
+            {selectedImage ? 'Analisis label' : 'Isi angka manual'}
+          </Text>
+        </TouchableOpacity>
+      )}
 
-      {/* Modals */}
+      {/* Samples as clean text list */}
+      <View style={[styles.samplesBlock, { borderTopColor: t.border }]}>
+        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.sm }]}>
+          Sampel cepat
+        </Text>
+        {PRESET_BEVERAGE_SAMPLES.map((sample, idx) => (
+          <TouchableOpacity
+            key={sample.id || idx}
+            style={[styles.sampleRow, { borderBottomColor: t.border }]}
+            onPress={() => handleSelectPreset(sample)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`Coba sampel ${sample.name}`}
+          >
+            <Text style={[TYPE.sub, { color: t.text, flex: 1 }]} numberOfLines={1}>
+              {sample.name}
+            </Text>
+            <Text style={[TYPE.caption, { color: t.muted }]}>{sample.category}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       <VerificationModal
         visible={showVerificationModal}
         initialData={ocrData}
+        previewImageUri={selectedImage}
+        isDarkMode={isDarkMode}
         onClose={() => setShowVerificationModal(false)}
         onConfirmCalculation={handleConfirmCalculation}
       />
@@ -427,6 +483,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         visible={showResultModal}
         result={calculationResult}
         productName={calculationResult?.productName}
+        isDarkMode={isDarkMode}
         onSaveAndClose={handleSaveToHistory}
         onCloseOnly={() => setShowResultModal(false)}
       />
@@ -442,217 +499,102 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         }}
         onFallbackFile={handlePickFromGallery}
       />
+
+      <ConfirmDialog
+        visible={dialog.visible}
+        title={dialog.title}
+        message={dialog.message}
+        confirmLabel={dialog.confirmLabel}
+        cancelLabel={dialog.cancelLabel}
+        isDarkMode={isDarkMode}
+        onCancel={() => setDialog(prev => ({ ...prev, visible: false }))}
+        onConfirm={dialog.onConfirm}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
-  contentContainer: {
-    padding: 16,
+  container: { flex: 1 },
+  content: {
+    paddingHorizontal: SPACE.screen,
+    paddingTop: SPACE.lg,
     paddingBottom: 40,
   },
-  titleSection: {
-    marginBottom: 16,
-  },
-  heading: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  subheading: {
-    fontSize: 12,
-    color: '#64748b',
-    lineHeight: 17,
-  },
-  viewfinderContainer: {
-    width: '100%',
-    height: 240,
-    backgroundColor: '#0f172a',
-    borderRadius: 20,
+  viewfinder: {
+    height: 196,
+    borderRadius: RADIUS.control,
+    borderWidth: HAIRLINE,
+    backgroundColor: '#121212',
     overflow: 'hidden',
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: SPACE.md,
   },
-  previewImage: {
+  previewImg: {
     width: '100%',
     height: '100%',
   },
-  placeholderBox: {
+  placeholder: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
   },
-  placeholderText: {
-    color: '#f8fafc',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  placeholderSub: {
-    color: '#94a3b8',
-    fontSize: 11,
-  },
-  corner: {
+  thinFrame: {
     position: 'absolute',
-    width: 32,
-    height: 32,
-    borderColor: '#22c55e',
-    borderWidth: 3.5,
+    top: 18,
+    bottom: 18,
+    left: 18,
+    right: 18,
+    borderWidth: 1,
+    borderRadius: RADIUS.control,
   },
-  cornerTL: {
-    top: 14,
-    left: 14,
-    borderRightWidth: 0,
-    borderBottomWidth: 0,
-    borderTopLeftRadius: 10,
+  photoStatus: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACE.md,
   },
-  cornerTR: {
-    top: 14,
-    right: 14,
-    borderLeftWidth: 0,
-    borderBottomWidth: 0,
-    borderTopRightRadius: 10,
+  btnRow: {
+    flexDirection: 'row',
+    gap: SPACE.sm,
+    marginBottom: SPACE.md,
   },
-  cornerBL: {
-    bottom: 14,
-    left: 14,
-    borderRightWidth: 0,
-    borderTopWidth: 0,
-    borderBottomLeftRadius: 10,
+  secondaryBtn: {
+    flex: 1,
+    height: 44,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE.sm,
   },
-  cornerBR: {
-    bottom: 14,
-    right: 14,
-    borderLeftWidth: 0,
-    borderTopWidth: 0,
-    borderBottomRightRadius: 10,
+  primaryBtn: {
+    height: 46,
+    borderRadius: RADIUS.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACE.xl,
   },
-  scanLine: {
-    position: 'absolute',
-    width: '85%',
-    height: 2,
-    backgroundColor: '#22c55e',
-    opacity: 0.6,
+  loadingRow: {
+    height: 46,
+    borderRadius: RADIUS.control,
+    borderWidth: HAIRLINE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACE.md,
+    gap: SPACE.md,
+    marginBottom: SPACE.xl,
   },
-  statusCard: {
+  samplesBlock: {
+    borderTopWidth: HAIRLINE,
+    paddingTop: SPACE.lg,
+  },
+  sampleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 12,
-  },
-  statusLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1e293b',
-  },
-  changePhotoBtn: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  changePhotoText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 16,
-  },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#f0fdf4',
-    borderWidth: 1.5,
-    borderColor: '#bbf7d0',
-    borderRadius: 14,
-    height: 48,
-  },
-  actionBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#166534',
-  },
-  presetSection: {
-    marginBottom: 16,
-  },
-  presetHeading: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#64748b',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  presetChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    backgroundColor: '#f1f5f9',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  chipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  analyzeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#16a34a',
-    borderRadius: 16,
-    height: 52,
-    shadowColor: '#16a34a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  analyzeBtnDisabled: {
-    backgroundColor: '#86efac',
-    shadowOpacity: 0,
-  },
-  analyzeBtnText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  containerDark: {
-    backgroundColor: '#0f172a',
-  },
-  textDarkPrimary: {
-    color: '#f8fafc',
+    minHeight: 44,
+    borderBottomWidth: HAIRLINE,
+    gap: SPACE.md,
   },
 });

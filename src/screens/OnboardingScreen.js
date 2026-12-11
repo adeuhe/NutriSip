@@ -7,95 +7,90 @@ import {
   TouchableOpacity,
   ScrollView,
   SafeAreaView,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
+import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 const HEALTH_OPTIONS = [
   {
     id: 'umum',
-    title: 'Pola Sehat Seimbang',
-    desc: 'Pedoman umum untuk menjaga asupan minuman kemasan harian',
-    icon: 'cup-water',
-    color: '#16a34a',
+    title: 'Pola sehat seimbang',
+    desc: 'Panduan umum untuk memantau asupan gula, natrium, dan lemak harian.',
   },
   {
     id: 'diabetes',
-    title: 'Diabetes / Batasi Gula Minuman',
-    desc: 'Waspada ketat terhadap lonjakan gula(kopi susu, teh manis, boba, soda)',
-    icon: 'water-alert',
-    color: '#e11d48',
+    title: 'Diabetes atau batasi gula',
+    desc: 'Menampilkan peringatan tegas saat kadar gula minuman berada di level C atau D.',
   },
   {
     id: 'hipertensi',
-    title: 'Hipertensi / Batasi Natrium',
-    desc: 'Pantau natrium & elektrolit pada minuman isotonik dan kalengan',
-    icon: 'shield-alert',
-    color: '#ea580c',
+    title: 'Hipertensi atau batasi natrium',
+    desc: 'Memantau natrium (garam) tinggi pada minuman isotonik dan kemasan.',
   },
   {
     id: 'lemak',
-    title: 'Rendah Lemak & Kolesterol',
-    desc: 'Batasi lemak jenuh dari susu kental manis, krimer, dan minuman creamy',
-    icon: 'cup-outline',
-    color: '#d97706',
+    title: 'Rendah lemak dan kolesterol',
+    desc: 'Memberi tanda pada minuman tinggi lemak total seperti susu penuh dan krimer.',
   },
 ];
 
-export default function OnboardingScreen({ onComplete }) {
+export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
+  const t = getTheme(isDarkMode);
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('Laki-laki');
   const [selectedFocus, setSelectedFocus] = useState('umum');
-  const [dailySugarLimit, setDailySugarLimit] = useState('30'); // gram
+  const [dailySugarLimit, setDailySugarLimit] = useState('50');
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
-  const handleSubmit = async () => {
-    if (loading) return;
+  const validateFields = () => {
+    const next = {};
     const trimmedName = name.trim();
     if (!trimmedName) {
-      Alert.alert('Perhatian', 'Silakan masukkan nama Anda terlebih dahulu.');
-      return;
-    }
-    if (trimmedName.length > 100) {
-      Alert.alert('Perhatian', 'Nama maksimal 100 karakter.');
-      return;
+      next.name = 'Masukkan nama Anda untuk melanjutkan.';
+    } else if (trimmedName.length > 100) {
+      next.name = 'Nama maksimal 100 karakter.';
     }
 
-    let parsedAge = 21;
     if (age.trim().length > 0) {
       if (!/^\d+$/.test(age.trim())) {
-        Alert.alert('Perhatian', 'Usia harus berupa bilangan bulat positif (1–120 tahun).');
-        return;
-      }
-      parsedAge = parseInt(age.trim(), 10);
-      if (parsedAge < 1 || parsedAge > 120) {
-        Alert.alert('Perhatian', 'Usia harus antara 1 sampai 120 tahun.');
-        return;
+        next.age = 'Usia harus berupa angka bulat (1–120).';
+      } else {
+        const parsedAge = parseInt(age.trim(), 10);
+        if (parsedAge < 1 || parsedAge > 120) {
+          next.age = 'Usia harus antara 1 sampai 120 tahun.';
+        }
       }
     }
 
     const sugarRaw = dailySugarLimit.trim();
-    if (!/^\d+$/.test(sugarRaw)) {
-      Alert.alert('Perhatian', 'Target batas gula harian harus berupa angka valid (5–200 g).');
-      return;
+    if (!sugarRaw || !/^\d+$/.test(sugarRaw)) {
+      next.dailySugarLimit = 'Batas gula harian harus berupa angka (5–200 g).';
+    } else {
+      const parsedLimit = parseInt(sugarRaw, 10);
+      if (parsedLimit < 5 || parsedLimit > 200) {
+        next.dailySugarLimit = 'Batas gula harian harus antara 5 sampai 200 g.';
+      }
     }
-    const parsedLimit = parseInt(sugarRaw, 10);
-    if (parsedLimit < 5 || parsedLimit > 200) {
-      Alert.alert('Perhatian', 'Target batas gula harian harus antara 5 sampai 200 gram/hari.');
-      return;
-    }
+
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const handleSubmit = async () => {
+    if (loading) return;
+    if (!validateFields()) return;
 
     setLoading(true);
     const profile = {
-      name: trimmedName,
-      age: parsedAge,
+      name: name.trim(),
+      age: age.trim() ? parseInt(age.trim(), 10) : 21,
       gender,
       healthFocus: selectedFocus,
-      dailySugarLimit: parsedLimit,
+      dailySugarLimit: parseInt(dailySugarLimit.trim(), 10),
       createdAt: new Date().toISOString(),
       isConfigured: true,
     };
@@ -106,152 +101,253 @@ export default function OnboardingScreen({ onComplete }) {
     if (success) {
       onComplete(profile);
     } else {
-      Alert.alert('Gagal', 'Terjadi kesalahan saat menyimpan profil ke AsyncStorage.');
+      setErrors({ form: 'Gagal menyimpan profil ke penyimpanan perangkat. Coba lagi.' });
     }
   };
 
+  const handleSkipOptional = async () => {
+    if (loading) return;
+    setLoading(true);
+    const profile = {
+      name: name.trim() || 'Pengguna',
+      age: 21,
+      gender,
+      healthFocus: selectedFocus,
+      dailySugarLimit: 50,
+      createdAt: new Date().toISOString(),
+      isConfigured: true,
+    };
+    const success = await storageService.saveUserProfile(profile);
+    setLoading(false);
+    if (success) onComplete(profile);
+  };
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: t.bg }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardView}
+        style={styles.flex}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          {/* Header Banner */}
-          <View style={styles.banner}>
-            <View style={styles.bannerIcon}>
-              <MaterialCommunityIcons name="cup-water" size={38} color="#16a34a" />
-            </View>
-            <Text style={styles.bannerTitle}>Selamat Datang di NutriSip</Text>
-            <Text style={styles.bannerSubtitle}>
-              Pemindai nutrisi minuman cerdas. Kenalkan diri Anda agar NutriSip dapat menganalisis
-              kandungan gula, natrium, dan lemak pada setiap botol atau kaleng minuman yang Anda konsumsi.
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text style={[TYPE.h1, { color: t.text, marginBottom: SPACE.xs }]}>
+            Atur profil kesehatan
+          </Text>
+          <Text style={[TYPE.sub, { color: t.muted, marginBottom: SPACE.xl }]}>
+            Data ini hanya disimpan di perangkat Anda untuk menyesuaikan peringatan kadar gula, natrium, dan lemak minuman.
+          </Text>
+
+          {/* Nama */}
+          <View style={styles.fieldGroup}>
+            <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+              Nama panggilan
             </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  color: t.text,
+                  backgroundColor: t.surface,
+                  borderColor: errors.name ? t.danger : t.border,
+                },
+              ]}
+              placeholder="Contoh: Budi"
+              placeholderTextColor={t.muted}
+              value={name}
+              onChangeText={val => {
+                setName(val);
+                if (errors.name) setErrors(prev => ({ ...prev, name: null }));
+              }}
+              onBlur={validateFields}
+              returnKeyType="next"
+              accessibilityLabel="Nama panggilan"
+            />
+            {errors.name ? (
+              <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                {errors.name}
+              </Text>
+            ) : null}
           </View>
 
-          {/* Form Card */}
-          <View style={styles.formCard}>
-            <Text style={styles.sectionHeader}>Informasi Pengguna</Text>
-
-            {/* Nama */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nama Panggilan / Lengkap <Text style={styles.required}>*</Text></Text>
-              <View style={styles.inputContainer}>
-                <Ionicons name="person-outline" size={20} color="#64748b" style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Contoh: Budi Pratama"
-                  placeholderTextColor="#94a3b8"
-                  value={name}
-                  onChangeText={setName}
-                />
-              </View>
-            </View>
-
-            {/* Usia & Gender row */}
-            <View style={styles.row}>
-              <View style={[styles.inputGroup, { flex: 1, marginRight: 8 }]}>
-                <Text style={styles.label}>Usia (Tahun)</Text>
-                <View style={styles.inputContainer}>
-                  <Ionicons name="calendar-outline" size={20} color="#64748b" style={styles.inputIcon} />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="21"
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="numeric"
-                    value={age}
-                    onChangeText={setAge}
-                  />
-                </View>
-              </View>
-
-              <View style={[styles.inputGroup, { flex: 1.2, marginLeft: 8 }]}>
-                <Text style={styles.label}>Jenis Kelamin</Text>
-                <View style={styles.genderRow}>
-                  {['Laki-laki', 'Perempuan'].map(g => (
-                    <TouchableOpacity
-                      key={g}
-                      style={[styles.genderBtn, gender === g && styles.genderBtnActive]}
-                      onPress={() => setGender(g)}
-                    >
-                      <Text style={[styles.genderBtnText, gender === g && styles.genderBtnTextActive]}>
-                        {g === 'Laki-laki' ? 'L' : 'P'}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            </View>
-
-            {/* Fokus Kesehatan Minuman */}
-            <Text style={[styles.sectionHeader, { marginTop: 18 }]}>Fokus Pantauan Nutrisi Minuman</Text>
-            <Text style={styles.helpText}>
-              Aplikasi akan memberi peringatan bila minuman yang dipindai berisiko tinggi bagi kondisi Anda.
+          {/* Usia (Opsional) */}
+          <View style={styles.fieldGroup}>
+            <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+              Usia (opsional)
             </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  color: t.text,
+                  backgroundColor: t.surface,
+                  borderColor: errors.age ? t.danger : t.border,
+                },
+              ]}
+              placeholder="21"
+              placeholderTextColor={t.muted}
+              keyboardType="numeric"
+              value={age}
+              onChangeText={val => {
+                setAge(val);
+                if (errors.age) setErrors(prev => ({ ...prev, age: null }));
+              }}
+              onBlur={validateFields}
+              maxLength={3}
+              returnKeyType="next"
+              accessibilityLabel="Usia dalam tahun"
+            />
+            {errors.age ? (
+              <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                {errors.age}
+              </Text>
+            ) : null}
+          </View>
 
-            <View style={styles.optionsList}>
+          {/* Jenis Kelamin */}
+          <View style={styles.fieldGroup}>
+            <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+              Jenis kelamin (opsional)
+            </Text>
+            <View style={styles.rowGap}>
+              {['Laki-laki', 'Perempuan'].map(g => {
+                const active = gender === g;
+                return (
+                  <TouchableOpacity
+                    key={g}
+                    style={[
+                      styles.segmentBtn,
+                      {
+                        borderColor: active ? t.text : t.border,
+                        backgroundColor: active ? t.text : t.bg,
+                      },
+                    ]}
+                    onPress={() => setGender(g)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        TYPE.subMedium,
+                        { color: active ? t.bg : t.text },
+                      ]}
+                    >
+                      {g}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Fokus Kesehatan */}
+          <View style={styles.fieldGroup}>
+            <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+              Kondisi pantauan
+            </Text>
+            <View style={[styles.radioList, { borderTopColor: t.border }]}>
               {HEALTH_OPTIONS.map(opt => {
-                const isSelected = selectedFocus === opt.id;
+                const selected = selectedFocus === opt.id;
                 return (
                   <TouchableOpacity
                     key={opt.id}
-                    style={[styles.optionCard, isSelected && styles.optionCardActive]}
+                    style={[styles.radioRow, { borderBottomColor: t.border }]}
                     onPress={() => setSelectedFocus(opt.id)}
-                    activeOpacity={0.8}
+                    activeOpacity={0.7}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`${opt.title}. ${opt.desc}`}
                   >
-                    <View style={[styles.optionIconBox, { backgroundColor: opt.color + '15' }]}>
-                      <MaterialCommunityIcons name={opt.icon} size={24} color={opt.color} />
+                    <View
+                      style={[
+                        styles.radioOuter,
+                        { borderColor: selected ? t.text : t.muted },
+                      ]}
+                    >
+                      {selected ? (
+                        <View style={[styles.radioInner, { backgroundColor: t.text }]} />
+                      ) : null}
                     </View>
-                    <View style={styles.optionTextBox}>
-                      <Text style={[styles.optionTitle, isSelected && { color: '#0f172a', fontWeight: '700' }]}>
-                        {opt.title}
+                    <View style={styles.flex}>
+                      <Text style={[TYPE.subMedium, { color: t.text }]}>{opt.title}</Text>
+                      <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                        {opt.desc}
                       </Text>
-                      <Text style={styles.optionDesc}>{opt.desc}</Text>
-                    </View>
-                    <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
-                      {isSelected && <View style={styles.radioInner} />}
                     </View>
                   </TouchableOpacity>
                 );
               })}
             </View>
-
-            {/* Target Batas Gula Harian */}
-            <View style={[styles.inputGroup, { marginTop: 14 }]}>
-              <Text style={styles.label}>Target Batas Gula Minuman (Gram/hari)</Text>
-              <View style={styles.inputContainer}>
-                <MaterialCommunityIcons name="cube-outline" size={20} color="#64748b" style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="30"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="numeric"
-                  value={dailySugarLimit}
-                  onChangeText={setDailySugarLimit}
-                />
-                <Text style={styles.unitSuffix}>g/hari</Text>
-              </View>
-              <Text style={styles.noteSmall}>*Kemenkes RI menganjurkan batas maksimal 50 gram gula (4 sdm) per hari.</Text>
-            </View>
-
-            {/* Submit Button */}
-            <TouchableOpacity
-              style={[styles.submitButton, loading && styles.submitButtonDisabled]}
-              onPress={handleSubmit}
-              disabled={loading}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="checkmark-circle" size={22} color="#ffffff" style={{ marginRight: 8 }} />
-              <Text style={styles.submitButtonText}>
-                {loading ? 'Menyimpan...' : 'Mulai Gunakan NutriSip'}
-              </Text>
-            </TouchableOpacity>
-
-            <View style={styles.storageNote}>
-              <MaterialCommunityIcons name="database-check" size={16} color="#059669" />
-              <Text style={styles.storageNoteText}>Data profil tersimpan aman di memori lokal (AsyncStorage)</Text>
-            </View>
           </View>
+
+          {/* Batas Gula Harian */}
+          <View style={styles.fieldGroup}>
+            <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+              Target batas gula harian (g)
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  color: t.text,
+                  backgroundColor: t.surface,
+                  borderColor: errors.dailySugarLimit ? t.danger : t.border,
+                },
+              ]}
+              placeholder="50"
+              placeholderTextColor={t.muted}
+              keyboardType="numeric"
+              value={dailySugarLimit}
+              onChangeText={val => {
+                setDailySugarLimit(val);
+                if (errors.dailySugarLimit) setErrors(prev => ({ ...prev, dailySugarLimit: null }));
+              }}
+              onBlur={validateFields}
+              returnKeyType="done"
+              accessibilityLabel="Target batas gula harian dalam gram"
+            />
+            <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.xs }]}>
+              Kemenkes RI menganjurkan batas maksimal 50 g gula per hari.
+            </Text>
+            {errors.dailySugarLimit ? (
+              <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                {errors.dailySugarLimit}
+              </Text>
+            ) : null}
+          </View>
+
+          {errors.form ? (
+            <Text style={[TYPE.sub, { color: t.danger, marginBottom: SPACE.md }]}>
+              {errors.form}
+            </Text>
+          ) : null}
+
+          <TouchableOpacity
+            style={[styles.primaryBtn, { backgroundColor: t.text, opacity: loading ? 0.6 : 1 }]}
+            onPress={handleSubmit}
+            disabled={loading}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Simpan profil"
+          >
+            <Text style={[TYPE.bodyMedium, { color: t.bg }]}>
+              {loading ? 'Menyimpan...' : 'Simpan profil'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.skipBtn}
+            onPress={handleSkipOptional}
+            disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel="Lewati pengaturan awal"
+          >
+            <Text style={[TYPE.subMedium, { color: t.muted }]}>
+              Lewati dengan setelan bawaan
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -261,229 +357,72 @@ export default function OnboardingScreen({ onComplete }) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8fafc',
   },
-  keyboardView: {
+  flex: {
     flex: 1,
   },
   scrollContent: {
-    padding: 20,
+    paddingHorizontal: SPACE.screen,
+    paddingTop: SPACE.xl,
     paddingBottom: 40,
   },
-  banner: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  bannerIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: '#dcfce7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  bannerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  bannerSubtitle: {
-    fontSize: 13,
-    color: '#64748b',
-    textAlign: 'center',
-    lineHeight: 18,
-    paddingHorizontal: 8,
-  },
-  formCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  sectionHeader: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1e293b',
-    marginBottom: 10,
-  },
-  helpText: {
-    fontSize: 12,
-    color: '#64748b',
-    marginBottom: 12,
-    marginTop: -4,
-  },
-  inputGroup: {
-    marginBottom: 12,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 6,
-  },
-  required: {
-    color: '#ef4444',
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 46,
-  },
-  inputIcon: {
-    marginRight: 8,
+  fieldGroup: {
+    marginBottom: SPACE.lg,
   },
   input: {
-    flex: 1,
-    fontSize: 14,
-    color: '#0f172a',
-  },
-  unitSuffix: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  genderRow: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 12,
-    padding: 3,
     height: 46,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: SPACE.md,
+    fontSize: 16,
   },
-  genderBtn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 9,
-  },
-  genderBtnActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  genderBtnText: {
-    fontSize: 13,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  genderBtnTextActive: {
-    color: '#16a34a',
-    fontWeight: '700',
-  },
-  optionsList: {
-    gap: 10,
-  },
-  optionCard: {
+  rowGap: {
     flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    padding: 12,
-    backgroundColor: '#ffffff',
+    gap: SPACE.sm,
   },
-  optionCardActive: {
-    borderColor: '#16a34a',
-    backgroundColor: '#f0fdf4',
-  },
-  optionIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+  segmentBtn: {
+    flex: 1,
+    height: 44,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
-  optionTextBox: {
-    flex: 1,
+  radioList: {
+    borderTopWidth: HAIRLINE,
   },
-  optionTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
+  radioRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACE.md,
+    paddingVertical: SPACE.md,
+    borderBottomWidth: HAIRLINE,
   },
-  optionDesc: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-    lineHeight: 15,
-  },
-  radioCircle: {
+  radioOuter: {
     width: 20,
     height: 20,
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#cbd5e1',
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 8,
-  },
-  radioCircleActive: {
-    borderColor: '#16a34a',
+    marginTop: 2,
   },
   radioInner: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#16a34a',
   },
-  noteSmall: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 4,
-    fontStyle: 'italic',
-  },
-  submitButton: {
-    flexDirection: 'row',
-    backgroundColor: '#16a34a',
-    borderRadius: 14,
-    height: 50,
+  primaryBtn: {
+    height: 46,
+    borderRadius: RADIUS.control,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 22,
-    shadowColor: '#16a34a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    marginTop: SPACE.sm,
   },
-  submitButtonDisabled: {
-    backgroundColor: '#94a3b8',
-    shadowOpacity: 0,
-  },
-  submitButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  storageNote: {
-    flexDirection: 'row',
+  skipBtn: {
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 14,
-    gap: 6,
-  },
-  storageNoteText: {
-    fontSize: 11,
-    color: '#059669',
-    fontWeight: '500',
+    marginTop: SPACE.sm,
   },
 });
