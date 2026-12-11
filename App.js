@@ -129,66 +129,74 @@ export default function App() {
       {/* Main Tab Screen Body */}
       <View style={styles.body}>{renderTabContent()}</View>
 
-      {/* Bottom Navigation Bar (Sesuai Mockup Screenshot HP) */}
+      {/* Bottom Navigation Bar */}
       <View style={styles.bottomNav}>
-        {/* Beranda */}
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('home')}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name={activeTab === 'home' ? 'home' : 'home-outline'}
-            size={22}
-            color={activeTab === 'home' ? '#16a34a' : '#94a3b8'}
-          />
-          <Text style={[styles.navLabel, activeTab === 'home' && styles.navLabelActive]}>
-            Beranda
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.bottomNavInner}>
+          {/* Left Group */}
+          <View style={styles.navSideGroup}>
+            {/* Beranda */}
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => setActiveTab('home')}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={activeTab === 'home' ? 'home' : 'home-outline'}
+                size={22}
+                color={activeTab === 'home' ? '#16a34a' : '#94a3b8'}
+              />
+              <Text style={[styles.navLabel, activeTab === 'home' && styles.navLabelActive]}>
+                Beranda
+              </Text>
+            </TouchableOpacity>
 
-        {/* Riwayat */}
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('history')}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name={activeTab === 'history' ? 'time' : 'time-outline'}
-            size={22}
-            color={activeTab === 'history' ? '#16a34a' : '#94a3b8'}
-          />
-          <Text style={[styles.navLabel, activeTab === 'history' && styles.navLabelActive]}>
-            Riwayat
-          </Text>
-        </TouchableOpacity>
-
-        {/* Floating Scan Button (Center) */}
-        <TouchableOpacity
-          style={styles.scanFloatingBtn}
-          onPress={() => setActiveTab('scan')}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.scanIconWrapper, activeTab === 'scan' && styles.scanIconWrapperActive]}>
-            <Ionicons name="camera" size={26} color="#ffffff" />
+            {/* Riwayat */}
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => setActiveTab('history')}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={activeTab === 'history' ? 'time' : 'time-outline'}
+                size={22}
+                color={activeTab === 'history' ? '#16a34a' : '#94a3b8'}
+              />
+              <Text style={[styles.navLabel, activeTab === 'history' && styles.navLabelActive]}>
+                Riwayat
+              </Text>
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
 
-        {/* Profil */}
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('profile')}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name={activeTab === 'profile' ? 'person' : 'person-outline'}
-            size={22}
-            color={activeTab === 'profile' ? '#16a34a' : '#94a3b8'}
-          />
-          <Text style={[styles.navLabel, activeTab === 'profile' && styles.navLabelActive]}>
-            Profil
-          </Text>
-        </TouchableOpacity>
+          {/* Floating Scan Button (Exact Center) */}
+          <TouchableOpacity
+            style={styles.scanFloatingBtn}
+            onPress={() => setActiveTab('scan')}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.scanIconWrapper, activeTab === 'scan' && styles.scanIconWrapperActive]}>
+              <Ionicons name="camera" size={26} color="#ffffff" />
+            </View>
+          </TouchableOpacity>
+
+          {/* Right Group */}
+          <View style={styles.navSideGroup}>
+            {/* Profil */}
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => setActiveTab('profile')}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={activeTab === 'profile' ? 'person' : 'person-outline'}
+                size={22}
+                color={activeTab === 'profile' ? '#16a34a' : '#94a3b8'}
+              />
+              <Text style={[styles.navLabel, activeTab === 'profile' && styles.navLabelActive]}>
+                Profil
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -219,19 +227,32 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bottomNav: {
-    flexDirection: 'row',
     height: 64,
     backgroundColor: '#ffffff',
     borderTopWidth: 1,
     borderTopColor: '#f1f5f9',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 8,
+    justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.05,
     shadowRadius: 6,
     elevation: 8,
+  },
+  bottomNavInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    maxWidth: 480,
+    height: '100%',
+    paddingHorizontal: 8,
+  },
+  navSideGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: '100%',
   },
   navItem: {
     alignItems: 'center',
