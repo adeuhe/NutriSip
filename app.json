@@ -11,6 +11,7 @@
     },
     "android": {
       "package": "com.nutrisip.foodscan",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -18,6 +19,17 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "NutriSip memerlukan akses kamera untuk memindai label Informasi Nilai Gizi pada kemasan minuman.",
+          "photosPermission": "NutriSip memerlukan akses galeri foto untuk memilih gambar label Informasi Nilai Gizi minuman."
+        }
+      ],
+      "expo-font",
+      "expo-secure-store"
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     },
@@ -26,6 +38,10 @@
         "projectId": "98c8a6d4-1b12-4212-a1d1-8b42aad34ce8"
       }
     },
-    "owner": "ahmadzaenasy"
+    "owner": "ahmadzaenasy",
+    "plugins": [
+      "expo-font",
+      "expo-secure-store"
+    ]
   }
 }

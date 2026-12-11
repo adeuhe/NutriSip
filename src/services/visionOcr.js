@@ -1,11 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 
-const GEMINI_API_KEY_STORAGE = '@nutrisip_gemini_api_key';
+const GEMINI_API_KEY_STORAGE = 'nutrisip_gemini_api_key';
+const LEGACY_ASYNC_KEY = '@nutrisip_gemini_api_key';
 const GEMINI_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+const MAX_BASE64_LENGTH = 5 * 1024 * 1024; // ~5 MB base64 limit
+const REQUEST_TIMEOUT_MS = 20000;
+
+const logDevError = (msg, err) => {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.error(msg, err);
+  }
+};
 
 /**
- * Ambil API Key Gemini dari env EXPO_PUBLIC_GEMINI_API_KEY atau AsyncStorage
+ * Ambil API Key Gemini dari env EXPO_PUBLIC_GEMINI_API_KEY, SecureStore (native), atau AsyncStorage (web/legacy)
  */
 export async function getGeminiApiKey() {
   const envKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
@@ -13,28 +24,43 @@ export async function getGeminiApiKey() {
     return envKey.trim();
   }
   try {
-    const saved = await AsyncStorage.getItem(GEMINI_API_KEY_STORAGE);
+    if (Platform.OS !== 'web' && SecureStore?.getItemAsync) {
+      const secureVal = await SecureStore.getItemAsync(GEMINI_API_KEY_STORAGE);
+      if (secureVal && secureVal.trim()) return secureVal.trim();
+    }
+    const saved = await AsyncStorage.getItem(LEGACY_ASYNC_KEY);
     return saved ? saved.trim() : '';
   } catch (e) {
-    console.error('Error reading Gemini API key:', e);
+    logDevError('Error reading Gemini API key:', e);
     return '';
   }
 }
 
 /**
- * Simpan API Key Gemini ke AsyncStorage
+ * Simpan API Key Gemini ke SecureStore (native) atau AsyncStorage (web)
  */
 export async function saveGeminiApiKey(apiKey) {
   try {
     const trimmed = (apiKey || '').trim();
+    if (Platform.OS !== 'web' && SecureStore?.setItemAsync) {
+      if (!trimmed) {
+        await SecureStore.deleteItemAsync(GEMINI_API_KEY_STORAGE);
+        await AsyncStorage.removeItem(LEGACY_ASYNC_KEY);
+      } else {
+        await SecureStore.setItemAsync(GEMINI_API_KEY_STORAGE, trimmed);
+        await AsyncStorage.removeItem(LEGACY_ASYNC_KEY);
+      }
+      return true;
+    }
+
     if (!trimmed) {
-      await AsyncStorage.removeItem(GEMINI_API_KEY_STORAGE);
+      await AsyncStorage.removeItem(LEGACY_ASYNC_KEY);
     } else {
-      await AsyncStorage.setItem(GEMINI_API_KEY_STORAGE, trimmed);
+      await AsyncStorage.setItem(LEGACY_ASYNC_KEY, trimmed);
     }
     return true;
   } catch (e) {
-    console.error('Error saving Gemini API key:', e);
+    logDevError('Error saving Gemini API key:', e);
     return false;
   }
 }
@@ -51,8 +77,12 @@ export async function extractNutritionFromImage({ base64, mimeType = 'image/jpeg
     throw err;
   }
 
-  if (!base64) {
+  if (!base64 || typeof base64 !== 'string') {
     throw new Error('Data gambar base64 tidak tersedia. Silakan pilih ulang foto.');
+  }
+
+  if (base64.length > MAX_BASE64_LENGTH) {
+    throw new Error('Ukuran gambar terlalu besar (maksimal ~3.7 MB). Silakan pilih atau kompres foto.');
   }
 
   const prompt = `Kamu adalah sistem OCR nutrisi kemasan minuman.
@@ -68,49 +98,63 @@ Ekstrak data berikut secara akurat dan deterministik ke dalam format JSON:
 }
 Hanya kembalikan JSON valid tanpa teks tambahan.`;
 
-  const response = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType,
-                data: base64,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: 'application/json',
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(GEMINI_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
       },
-    }),
-  });
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType,
+                  data: base64,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gagal memanggil Gemini Vision (${response.status}): ${errorText}`);
+    if (!response.ok) {
+      throw new Error(`Gagal memanggil Gemini Vision (HTTP ${response.status}). Periksa API Key atau koneksi Anda.`);
+    }
+
+    const data = await response.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      throw new Error('Respons OCR kosong. Pastikan foto tabel nilai gizi terlihat jelas.');
+    }
+
+    const parsed = JSON.parse(rawText);
+    return {
+      productName: String(parsed.productName || 'Minuman Kemasan').trim(),
+      isTableVisible: Boolean(parsed.isTableVisible),
+      servingSize: parseFloat(parsed.servingSize) || 100,
+      sugar: Math.max(0, parseFloat(parsed.sugar) || 0),
+      sodium: Math.max(0, parseFloat(parsed.sodium) || 0),
+      fat: Math.max(0, parseFloat(parsed.fat) || 0),
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Koneksi ke layanan OCR melebihi batas waktu (timeout). Periksa koneksi internet Anda.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  const data = await response.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) {
-    throw new Error('Respons OCR kosong. Pastikan foto tabel nilai gizi terlihat jelas.');
-  }
-
-  const parsed = JSON.parse(rawText);
-  return {
-    productName: String(parsed.productName || 'Minuman Kemasan').trim(),
-    isTableVisible: Boolean(parsed.isTableVisible),
-    servingSize: parseFloat(parsed.servingSize) || 100,
-    sugar: parseFloat(parsed.sugar) || 0,
-    sodium: parseFloat(parsed.sodium) || 0,
-    fat: parseFloat(parsed.fat) || 0,
-  };
 }
-

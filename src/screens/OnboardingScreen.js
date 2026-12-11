@@ -54,18 +54,48 @@ export default function OnboardingScreen({ onComplete }) {
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
-    if (!name.trim()) {
+    if (loading) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
       Alert.alert('Perhatian', 'Silakan masukkan nama Anda terlebih dahulu.');
+      return;
+    }
+    if (trimmedName.length > 100) {
+      Alert.alert('Perhatian', 'Nama maksimal 100 karakter.');
+      return;
+    }
+
+    let parsedAge = 21;
+    if (age.trim().length > 0) {
+      if (!/^\d+$/.test(age.trim())) {
+        Alert.alert('Perhatian', 'Usia harus berupa bilangan bulat positif (1–120 tahun).');
+        return;
+      }
+      parsedAge = parseInt(age.trim(), 10);
+      if (parsedAge < 1 || parsedAge > 120) {
+        Alert.alert('Perhatian', 'Usia harus antara 1 sampai 120 tahun.');
+        return;
+      }
+    }
+
+    const sugarRaw = dailySugarLimit.trim();
+    if (!/^\d+$/.test(sugarRaw)) {
+      Alert.alert('Perhatian', 'Target batas gula harian harus berupa angka valid (5–200 g).');
+      return;
+    }
+    const parsedLimit = parseInt(sugarRaw, 10);
+    if (parsedLimit < 5 || parsedLimit > 200) {
+      Alert.alert('Perhatian', 'Target batas gula harian harus antara 5 sampai 200 gram/hari.');
       return;
     }
 
     setLoading(true);
     const profile = {
-      name: name.trim(),
-      age: age ? parseInt(age, 10) : 21,
+      name: trimmedName,
+      age: parsedAge,
       gender,
       healthFocus: selectedFocus,
-      dailySugarLimit: parseInt(dailySugarLimit, 10) || 50,
+      dailySugarLimit: parsedLimit,
       createdAt: new Date().toISOString(),
       isConfigured: true,
     };

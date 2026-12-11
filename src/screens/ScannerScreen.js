@@ -22,7 +22,7 @@ import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
 // Contoh sampel uji coba cepat kategori produk minuman (berdasarkan dataset per 100 ml)
 const PRESET_BEVERAGE_SAMPLES = SEED_BEVERAGE_DATASET.slice(0, 4);
 
-export default function ScannerScreen({ userProfile, onScanSaved }) {
+export default function ScannerScreen({ userProfile, isDarkMode = false, onScanSaved }) {
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedImageBase64, setSelectedImageBase64] = useState(null);
   const [selectedImageMimeType, setSelectedImageMimeType] = useState('image/jpeg');
@@ -117,6 +117,7 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
       return;
     }
 
+    if (analyzing || showVerificationModal) return;
     setAnalyzing(true);
     try {
       const ocrResult = await extractNutritionFromImage({
@@ -190,13 +191,20 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
       sodium: verifiedData.sodium,
       fat: verifiedData.fat,
       servingSize: verifiedData.servingSize,
+      packageSize: verifiedData.packageSize,
       userProfile,
     });
+
+    if (!calculated.isValid) {
+      Alert.alert('Input Tidak Valid', calculated.validationError || 'Periksa kembali angka gizi.');
+      return;
+    }
 
     setCalculationResult({
       ...calculated,
       productName: verifiedData.productName,
       servingSize: verifiedData.servingSize,
+      packageSize: verifiedData.packageSize,
     });
     setShowResultModal(true);
   };
@@ -209,8 +217,10 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
       id: 'drink-scan-' + Date.now(),
       productName: calculationResult.productName,
       timestamp: new Date().toISOString(),
-      imageUri: selectedImage,
+      imageUri: null, // Jangan simpan URI gambar permanen untuk privasi/data minimization
       servingSize: calculationResult.servingSize,
+      packageSize: calculationResult.packageSize,
+      totalPackageSugar: calculationResult.totalPackageSugar,
       sugar: calculationResult.sugar,
       sodium: calculationResult.sodium,
       fat: calculationResult.fat,
@@ -230,10 +240,14 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={[styles.container, isDarkMode && styles.containerDark]}
+      contentContainerStyle={styles.contentContainer}
+      showsVerticalScrollIndicator={false}
+    >
       {/* Title Header */}
       <View style={styles.titleSection}>
-        <Text style={styles.heading}>Pindai Label Minuman Kemasan</Text>
+        <Text style={[styles.heading, isDarkMode && styles.textDarkPrimary]}>Pindai Label Minuman Kemasan</Text>
         <Text style={styles.subheading}>
           Arahkan kamera ke bagian tabel Informasi Nilai Gizi pada botol, kaleng, atau kotak minuman kemasan Anda
         </Text>
@@ -550,5 +564,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     letterSpacing: 0.3,
+  },
+  containerDark: {
+    backgroundColor: '#0f172a',
+  },
+  textDarkPrimary: {
+    color: '#f8fafc',
   },
 });

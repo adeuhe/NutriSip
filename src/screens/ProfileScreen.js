@@ -12,9 +12,11 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
 import { getGeminiApiKey, saveGeminiApiKey } from '../services/visionOcr';
 
-export default function ProfileScreen({ userProfile, onProfileUpdated, onResetProfile }) {
+export default function ProfileScreen({ userProfile, isDarkMode = false, onProfileUpdated, onResetProfile }) {
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(userProfile?.name || '');
+  const [age, setAge] = useState(String(userProfile?.age || 21));
+  const [healthFocus, setHealthFocus] = useState(userProfile?.healthFocus || 'umum');
   const [dailySugarLimit, setDailySugarLimit] = useState(String(userProfile?.dailySugarLimit || 30));
   const [geminiKey, setGeminiKey] = useState('');
 
@@ -32,23 +34,71 @@ export default function ProfileScreen({ userProfile, onProfileUpdated, onResetPr
   };
 
   const handleSaveEdit = async () => {
-    if (!name.trim()) {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
       Alert.alert('Perhatian', 'Nama tidak boleh kosong.');
+      return;
+    }
+    if (trimmedName.length > 100) {
+      Alert.alert('Perhatian', 'Nama maksimal 100 karakter.');
+      return;
+    }
+
+    const ageTrim = age.trim();
+    if (!/^\d+$/.test(ageTrim)) {
+      Alert.alert('Perhatian', 'Usia harus berupa angka bulat antara 1–120.');
+      return;
+    }
+    const parsedAge = parseInt(ageTrim, 10);
+    if (parsedAge < 1 || parsedAge > 120) {
+      Alert.alert('Perhatian', 'Usia harus antara 1 sampai 120 tahun.');
+      return;
+    }
+
+    const limitTrim = dailySugarLimit.trim();
+    if (!/^\d+$/.test(limitTrim)) {
+      Alert.alert('Perhatian', 'Batas gula harian harus berupa angka bulat (5–200 g).');
+      return;
+    }
+    const parsedLimit = parseInt(limitTrim, 10);
+    if (parsedLimit < 5 || parsedLimit > 200) {
+      Alert.alert('Perhatian', 'Batas gula harian harus antara 5 sampai 200 gram.');
       return;
     }
 
     const updated = {
       ...userProfile,
-      name: name.trim(),
-      dailySugarLimit: parseInt(dailySugarLimit, 10) || 50,
+      name: trimmedName,
+      age: parsedAge,
+      healthFocus,
+      dailySugarLimit: parsedLimit,
     };
 
     const ok = await storageService.saveUserProfile(updated);
     if (ok) {
       onProfileUpdated(updated);
       setIsEditing(false);
-      Alert.alert('Sukses', 'Profil berhasil diperbarui di AsyncStorage.');
+      Alert.alert('Sukses', 'Profil berhasil diperbarui.');
     }
+  };
+
+  const handleDeleteAllData = () => {
+    Alert.alert(
+      'Hapus Semua Data Saya',
+      'Tindakan ini akan menghapus permanen profil, seluruh riwayat pindaian, dataset kustom, dan API Key OCR dari perangkat ini.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus Permanen',
+          style: 'destructive',
+          onPress: async () => {
+            await storageService.clearAllData();
+            setGeminiKey('');
+            onResetProfile();
+          },
+        },
+      ]
+    );
   };
 
   const handleReset = () => {
@@ -77,12 +127,16 @@ export default function ProfileScreen({ userProfile, onProfileUpdated, onResetPr
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
-      <Text style={styles.heading}>Profil & Preferensi Minuman</Text>
+    <ScrollView
+      style={[styles.container, isDarkMode && styles.containerDark]}
+      contentContainerStyle={styles.contentContainer}
+      showsVerticalScrollIndicator={false}
+    >
+      <Text style={[styles.heading, isDarkMode && styles.textDarkPrimary]}>Profil & Preferensi Minuman</Text>
       <Text style={styles.subheading}>Informasi personalisasi asupan minuman kemasan dan aplikasi</Text>
 
       {/* User Card */}
-      <View style={styles.userCard}>
+      <View style={[styles.userCard, isDarkMode && styles.cardDark]}>
         <View style={styles.avatarBox}>
           <Text style={styles.avatarText}>
             {(userProfile?.name || 'U').charAt(0).toUpperCase()}
@@ -116,6 +170,30 @@ export default function ProfileScreen({ userProfile, onProfileUpdated, onResetPr
             onChangeText={setName}
             placeholder="Nama Anda"
           />
+
+          <Text style={styles.fieldLabel}>Usia (Tahun)</Text>
+          <TextInput
+            style={styles.input}
+            value={age}
+            onChangeText={setAge}
+            keyboardType="numeric"
+            placeholder="21"
+          />
+
+          <Text style={styles.fieldLabel}>Fokus Pantauan Kesehatan</Text>
+          <View style={styles.focusChipRow}>
+            {Object.entries(focusMap).map(([key, label]) => (
+              <TouchableOpacity
+                key={key}
+                style={[styles.focusChip, healthFocus === key && styles.focusChipActive]}
+                onPress={() => setHealthFocus(key)}
+              >
+                <Text style={[styles.focusChipText, healthFocus === key && styles.focusChipTextActive]}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
           <Text style={styles.fieldLabel}>Batas Gula Minuman Harian (g/hari)</Text>
           <TextInput
@@ -199,9 +277,15 @@ export default function ProfileScreen({ userProfile, onProfileUpdated, onResetPr
       </View>
 
       {/* Reset Profile Action */}
-      <TouchableOpacity style={styles.resetBtn} onPress={handleReset}>
+      <TouchableOpacity style={styles.resetBtn} onPress={handleReset} accessibilityRole="button" accessibilityLabel="Reset profil">
         <Ionicons name="refresh-outline" size={18} color="#ef4444" style={{ marginRight: 6 }} />
         <Text style={styles.resetBtnText}>Ulangi Pengisian Form Diri (Reset Profil)</Text>
+      </TouchableOpacity>
+
+      {/* Hapus Semua Data Saya (UU PDP) */}
+      <TouchableOpacity style={styles.deleteAllBtn} onPress={handleDeleteAllData} accessibilityRole="button" accessibilityLabel="Hapus semua data saya">
+        <Ionicons name="trash-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
+        <Text style={styles.deleteAllBtnText}>Hapus Semua Data Saya</Text>
       </TouchableOpacity>
 
       {/* Academic Project Credits */}
@@ -415,5 +499,55 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#94a3b8',
     textAlign: 'center',
+  },
+  containerDark: {
+    backgroundColor: '#0f172a',
+  },
+  cardDark: {
+    backgroundColor: '#1e293b',
+    borderColor: '#334155',
+  },
+  textDarkPrimary: {
+    color: '#f8fafc',
+  },
+  focusChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+  },
+  focusChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  focusChipActive: {
+    backgroundColor: '#16a34a',
+    borderColor: '#16a34a',
+  },
+  focusChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  focusChipTextActive: {
+    color: '#ffffff',
+  },
+  deleteAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#dc2626',
+    borderRadius: 14,
+    height: 46,
+    marginBottom: 20,
+  },
+  deleteAllBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });

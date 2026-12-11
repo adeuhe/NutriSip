@@ -22,10 +22,13 @@ export function normalizeProductName(text) {
 export async function getFullDataset() {
   try {
     const raw = await AsyncStorage.getItem(CUSTOM_DATASET_KEY);
-    const customList = raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    const customList = Array.isArray(parsed) ? parsed.filter(i => i && typeof i === 'object' && i.name) : [];
     return [...customList, ...SEED_BEVERAGE_DATASET];
   } catch (e) {
-    console.error('Error reading custom dataset:', e);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.error('Error reading custom dataset:', e);
+    }
     return [...SEED_BEVERAGE_DATASET];
   }
 }
@@ -123,13 +126,25 @@ export async function saveToCustomDataset({ productName, servingSize, sugar, sod
 
   try {
     const raw = await AsyncStorage.getItem(CUSTOM_DATASET_KEY);
-    const current = raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    const current = Array.isArray(parsed) ? parsed.filter(i => i && typeof i === 'object' && i.name) : [];
     const filtered = current.filter(item => normalizeProductName(item.name) !== norm);
     const updated = [entry, ...filtered];
     await AsyncStorage.setItem(CUSTOM_DATASET_KEY, JSON.stringify(updated));
     return true;
   } catch (e) {
-    console.error('Error saving to custom dataset:', e);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.error('Error saving to custom dataset:', e);
+    }
+    return false;
+  }
+}
+
+export async function clearCustomDataset() {
+  try {
+    await AsyncStorage.removeItem(CUSTOM_DATASET_KEY);
+    return true;
+  } catch {
     return false;
   }
 }

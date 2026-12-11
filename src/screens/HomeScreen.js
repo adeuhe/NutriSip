@@ -8,14 +8,31 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
-export default function HomeScreen({ userProfile, scanHistory, onNavigateToScan }) {
+export default function HomeScreen({ userProfile, scanHistory, isDarkMode = false, onNavigateToScan }) {
   const userName = userProfile?.name || 'Teman Sehat';
   const healthFocus = userProfile?.healthFocus || 'umum';
+  const dailyLimit = Number(userProfile?.dailySugarLimit) > 0 ? Number(userProfile.dailySugarLimit) : 50;
+  const safeHistory = Array.isArray(scanHistory) ? scanHistory : [];
 
-  // Stats calculation
-  const totalScans = scanHistory.length;
-  const safeCount = scanHistory.filter(item => item.overallGrade === 'A' || item.overallGrade === 'B').length;
-  const alertCount = scanHistory.filter(item => item.overallGrade === 'C' || item.overallGrade === 'D').length;
+  // Stats calculation (guarded against empty history / NaN)
+  const totalScans = safeHistory.length;
+  const safeCount = safeHistory.filter(item => item.overallGrade === 'A' || item.overallGrade === 'B').length;
+  const alertCount = safeHistory.filter(item => item.overallGrade === 'C' || item.overallGrade === 'D').length;
+  const avgSugar =
+    totalScans > 0
+      ? (safeHistory.reduce((acc, item) => acc + (Number(item.sugar) || 0), 0) / totalScans).toFixed(1)
+      : '0.0';
+
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const todaySugar = safeHistory
+    .filter(item => typeof item.timestamp === 'string' && item.timestamp.slice(0, 10) === todayKey)
+    .reduce((acc, item) => {
+      const pkgSugar = Number(item.totalPackageSugar);
+      if (Number.isFinite(pkgSugar)) return acc + pkgSugar;
+      const size = Number(item.servingSize) > 0 ? Number(item.servingSize) : 100;
+      return acc + ((Number(item.sugar) || 0) * size) / 100;
+    }, 0);
+  const todaySugarPct = Math.min(999, Math.round((todaySugar / dailyLimit) * 100));
 
   const focusLabels = {
     umum: { text: 'Pola Sehat Seimbang', color: '#16a34a', icon: 'cup-water' },
@@ -27,12 +44,16 @@ export default function HomeScreen({ userProfile, scanHistory, onNavigateToScan 
   const currentFocus = focusLabels[healthFocus] || focusLabels.umum;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={[styles.container, isDarkMode && styles.containerDark]}
+      contentContainerStyle={styles.contentContainer}
+      showsVerticalScrollIndicator={false}
+    >
       {/* Welcome Card */}
       <View style={styles.welcomeCard}>
         <View style={styles.welcomeTextGroup}>
-          <Text style={styles.welcomeSub}>Halo, Selamat Datang</Text>
-          <Text style={styles.welcomeName}>{userName} 👋</Text>
+          <Text style={[styles.welcomeSub, isDarkMode && styles.textDarkSecondary]}>Halo, Selamat Datang</Text>
+          <Text style={[styles.welcomeName, isDarkMode && styles.textDarkPrimary]}>{userName} 👋</Text>
         </View>
 
         <View style={[styles.focusPill, { backgroundColor: currentFocus.color + '18' }]}>
@@ -68,10 +89,10 @@ export default function HomeScreen({ userProfile, scanHistory, onNavigateToScan 
       </TouchableOpacity>
 
       {/* Quick Statistics */}
-      <Text style={styles.sectionTitle}>Ringkasan Pindaian Minuman</Text>
+      <Text style={[styles.sectionTitle, isDarkMode && styles.textDarkPrimary]}>Ringkasan Pindaian Minuman</Text>
       <View style={styles.statsGrid}>
-        <View style={styles.statBox}>
-          <Text style={styles.statNumber}>{totalScans}</Text>
+        <View style={[styles.statBox, isDarkMode && styles.statBoxDark]}>
+          <Text style={[styles.statNumber, isDarkMode && styles.textDarkPrimary]}>{totalScans}</Text>
           <Text style={styles.statLabel}>Minuman Dicek</Text>
         </View>
 
@@ -86,8 +107,20 @@ export default function HomeScreen({ userProfile, scanHistory, onNavigateToScan 
         </View>
       </View>
 
+      {/* Rata-rata & Ringkasan Harian */}
+      <View style={[styles.dailySummaryCard, isDarkMode && styles.statBoxDark]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.tipTitle, isDarkMode && styles.textDarkPrimary]}>
+            Rata-rata Gula: {avgSugar} g / 100ml
+          </Text>
+          <Text style={styles.tipDesc}>
+            Estimasi hari ini: {todaySugar.toFixed(1)} g / {dailyLimit} g ({todaySugarPct}% batas harian)
+          </Text>
+        </View>
+      </View>
+
       {/* Edukasi Minuman Berpemanis Dalam Kemasan (MBDK) */}
-      <Text style={styles.sectionTitle}>Waspada Minuman Manis (Kemenkes RI)</Text>
+      <Text style={[styles.sectionTitle, isDarkMode && styles.textDarkPrimary]}>Waspada Minuman Manis (Kemenkes RI)</Text>
       <View style={styles.tipsList}>
         <View style={styles.tipCard}>
           <View style={[styles.tipIconBox, { backgroundColor: '#fef3c7' }]}>
@@ -305,5 +338,28 @@ const styles = StyleSheet.create({
     color: '#64748b',
     marginTop: 2,
     lineHeight: 15,
+  },
+  containerDark: {
+    backgroundColor: '#0f172a',
+  },
+  statBoxDark: {
+    backgroundColor: '#1e293b',
+    borderColor: '#334155',
+  },
+  dailySummaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 18,
+  },
+  textDarkPrimary: {
+    color: '#f8fafc',
+  },
+  textDarkSecondary: {
+    color: '#94a3b8',
   },
 });

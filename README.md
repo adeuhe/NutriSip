@@ -22,13 +22,13 @@ NutriSip membantu konsumen mendeteksi kandungan gula cair tersembunyi, natrium, 
      - *Pola Sehat Seimbang* (standar umum)
      - *Diabetes (Waspada Gula Minuman)*: Memberikan peringatan tegas jika minuman berkadar gula Level C atau D.
      - *Hipertensi (Waspada Natrium Minuman)*: Peringatan jika kadar natrium tinggi (minuman isotonik/kalengan).
-     - *Rendah Lemak & Krimer*: Peringatan jika lemak jenuh tinggi (kopi susu krimer/susu full cream).
+     - *Rendah Lemak & Kolesterol*: Peringatan jika lemak total tinggi (kopi susu krimer/susu full cream).
    - Target batas asupan gula harian (berdasarkan anjuran Kemenkes RI maksimal 50g/hari).
 
-2. **Scanner Kamera Minuman & Unggah Galeri**:
+2. **Scanner Kamera Minuman, AI Vision OCR & Unggah Galeri**:
    - Tampilan viewfinder kamera dengan sudut laser hijau neon.
-   - Ambil foto kemasan minuman langsung via kamera atau unggah dari galeri.
-   - Fitur *Quick Beverage Samples* untuk menguji coba sampel minuman (Teh Botol, Susu UHT, Kopi Kaleng, Minuman Isotonik) secara instan saat demo/presentasi.
+   - Ambil foto kemasan minuman langsung via kamera atau unggah dari galeri, lalu baca otomatis menggunakan **Gemini Vision OCR** (memerlukan Gemini API Key yang dapat diatur di tab Profil atau env `EXPO_PUBLIC_GEMINI_API_KEY`, dengan fallback input manual jika belum diatur) serta pencocokan dengan dataset bawaan (`SEED_BEVERAGE_DATASET`).
+   - Fitur *Quick Beverage Samples* untuk menguji coba sampel minuman dari dataset (Air Mineral, Teh Hijau Tawar, Teh Botol Melati, Teh Pucuk Harum) secara instan saat demo/presentasi.
 
 3. **Titik Kendali: Verifikasi Nilai Gizi Minuman (Langkah 3 Sistem)**:
    - Pengguna memiliki kendali penuh untuk meninjau dan mengoreksi angka pembacaan OCR (*Gula, Natrium, Lemak, Takaran Saji ml*) sebelum penilaian akhir dihitung.
@@ -52,7 +52,7 @@ NutriSip membantu konsumen mendeteksi kandungan gula cair tersembunyi, natrium, 
 Pastikan berada di direktori `foodscan`:
 
 ```bash
-cd "d:\kuliah els\Teknopreneur\foodscan"
+npx expo start
 ```
 
 ### Opsi 1: Menjalankan di Smartphone Fisik (Android / iPhone) via Expo Go

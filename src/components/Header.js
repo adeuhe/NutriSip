@@ -6,34 +6,56 @@ export default function Header({ userProfile, onOpenProfile, isDarkMode, onToggl
   const userName = userProfile?.name || 'Tamu';
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isDarkMode && styles.containerDark]}>
       <View style={styles.brandContainer}>
-        <View style={styles.logoIcon}>
-          <MaterialCommunityIcons name="cup-water" size={24} color="#16a34a" />
+        <View style={[styles.logoIcon, isDarkMode && styles.logoIconDark]}>
+          <MaterialCommunityIcons name="cup-water" size={24} color={isDarkMode ? '#4ade80' : '#16a34a'} />
         </View>
         <View>
-          <Text style={styles.brandTitle}>NutriSip</Text>
-          <Text style={styles.brandSubtitle}>Pindai Nutrisi Minuman Kemasan</Text>
+          <Text style={[styles.brandTitle, isDarkMode && styles.brandTitleDark]}>NutriSip</Text>
+          <Text style={[styles.brandSubtitle, isDarkMode && styles.brandSubtitleDark]}>
+            Pindai Nutrisi Minuman Kemasan
+          </Text>
         </View>
       </View>
 
       <View style={styles.actionsContainer}>
         {/* User Pill Badge */}
-        <TouchableOpacity style={styles.userBadge} onPress={onOpenProfile} activeOpacity={0.7}>
+        <TouchableOpacity
+          style={[styles.userBadge, isDarkMode && styles.userBadgeDark]}
+          onPress={onOpenProfile}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Buka profil pengguna"
+        >
           <View style={styles.onlineDot} />
-          <Text style={styles.userName} numberOfLines={1}>
+          <Text style={[styles.userName, isDarkMode && styles.userNameDark]} numberOfLines={1}>
             {userName}
           </Text>
         </TouchableOpacity>
 
         {/* Settings button */}
-        <TouchableOpacity style={styles.iconButton} onPress={onOpenProfile}>
-          <Ionicons name="settings-outline" size={20} color="#4b5563" />
+        <TouchableOpacity
+          style={[styles.iconButton, isDarkMode && styles.iconButtonDark]}
+          onPress={onOpenProfile}
+          accessibilityRole="button"
+          accessibilityLabel="Pengaturan profil"
+        >
+          <Ionicons name="settings-outline" size={20} color={isDarkMode ? '#cbd5e1' : '#4b5563'} />
         </TouchableOpacity>
 
         {/* Dark Mode button */}
-        <TouchableOpacity style={styles.iconButton} onPress={onToggleDarkMode}>
-          <Ionicons name={isDarkMode ? 'sunny-outline' : 'moon-outline'} size={20} color="#4b5563" />
+        <TouchableOpacity
+          style={[styles.iconButton, isDarkMode && styles.iconButtonDark]}
+          onPress={onToggleDarkMode}
+          accessibilityRole="button"
+          accessibilityLabel={isDarkMode ? 'Nonaktifkan mode gelap' : 'Aktifkan mode gelap'}
+        >
+          <Ionicons
+            name={isDarkMode ? 'sunny-outline' : 'moon-outline'}
+            size={20}
+            color={isDarkMode ? '#fbbf24' : '#4b5563'}
+          />
         </TouchableOpacity>
       </View>
     </View>
@@ -109,5 +131,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  containerDark: {
+    backgroundColor: '#1e293b',
+    borderBottomColor: '#334155',
+  },
+  logoIconDark: {
+    backgroundColor: '#14532d',
+  },
+  brandTitleDark: {
+    color: '#4ade80',
+  },
+  brandSubtitleDark: {
+    color: '#94a3b8',
+  },
+  userBadgeDark: {
+    backgroundColor: '#334155',
+  },
+  userNameDark: {
+    color: '#f1f5f9',
+  },
+  iconButtonDark: {
+    backgroundColor: '#334155',
   },
 });

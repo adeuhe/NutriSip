@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Platform,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { storageService } from './src/services/storage';
 
 // Screens & Components
@@ -27,18 +27,41 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('scan'); // Default tab 'scan' as shown in mockup
   const [isDarkMode, setIsDarkMode] = useState(false);
 
-  // Load profile and history from AsyncStorage on startup
-  useEffect(() => {
-    loadAppData();
-  }, []);
-
   const loadAppData = async () => {
-    setLoading(true);
-    const profile = await storageService.getUserProfile();
-    const history = await storageService.getScanHistory();
+    const [profile, history, darkPref] = await Promise.all([
+      storageService.getUserProfile(),
+      storageService.getScanHistory(),
+      storageService.getDarkMode(),
+    ]);
     setUserProfile(profile);
     setScanHistory(history);
+    setIsDarkMode(Boolean(darkPref));
     setLoading(false);
+  };
+
+  // Load profile and history from AsyncStorage on startup
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      storageService.getUserProfile(),
+      storageService.getScanHistory(),
+      storageService.getDarkMode(),
+    ]).then(([profile, history, darkPref]) => {
+      if (!active) return;
+      setUserProfile(profile);
+      setScanHistory(history);
+      setIsDarkMode(Boolean(darkPref));
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleToggleDarkMode = async () => {
+    const next = !isDarkMode;
+    setIsDarkMode(next);
+    await storageService.saveDarkMode(next);
   };
 
   const handleOnboardingComplete = (newProfile) => {
@@ -81,6 +104,7 @@ export default function App() {
           <HomeScreen
             userProfile={userProfile}
             scanHistory={scanHistory}
+            isDarkMode={isDarkMode}
             onNavigateToScan={() => setActiveTab('scan')}
           />
         );
@@ -88,6 +112,7 @@ export default function App() {
         return (
           <HistoryScreen
             history={scanHistory}
+            isDarkMode={isDarkMode}
             onHistoryUpdated={handleHistoryUpdated}
           />
         );
@@ -95,6 +120,7 @@ export default function App() {
         return (
           <ScannerScreen
             userProfile={userProfile}
+            isDarkMode={isDarkMode}
             onScanSaved={loadAppData}
           />
         );
@@ -102,12 +128,13 @@ export default function App() {
         return (
           <ProfileScreen
             userProfile={userProfile}
+            isDarkMode={isDarkMode}
             onProfileUpdated={(updated) => setUserProfile(updated)}
             onResetProfile={handleProfileReset}
           />
         );
       default:
-        return <ScannerScreen userProfile={userProfile} onScanSaved={loadAppData} />;
+        return <ScannerScreen userProfile={userProfile} isDarkMode={isDarkMode} onScanSaved={loadAppData} />;
     }
   };
 
@@ -118,19 +145,19 @@ export default function App() {
         backgroundColor={isDarkMode ? '#0f172a' : '#ffffff'}
       />
 
-      {/* Top Header dengan User Badge (Budi Pratama) */}
+      {/* Top Header dengan User Badge */}
       <Header
         userProfile={userProfile}
         onOpenProfile={() => setActiveTab('profile')}
         isDarkMode={isDarkMode}
-        onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
+        onToggleDarkMode={handleToggleDarkMode}
       />
 
       {/* Main Tab Screen Body */}
       <View style={styles.body}>{renderTabContent()}</View>
 
       {/* Bottom Navigation Bar */}
-      <View style={styles.bottomNav}>
+      <View style={[styles.bottomNav, isDarkMode && styles.bottomNavDark]}>
         <View style={styles.bottomNavInner}>
           {/* Left Group */}
           <View style={styles.navSideGroup}>
@@ -139,6 +166,8 @@ export default function App() {
               style={styles.navItem}
               onPress={() => setActiveTab('home')}
               activeOpacity={0.7}
+              accessibilityRole="tab"
+              accessibilityLabel="Tab Beranda"
             >
               <Ionicons
                 name={activeTab === 'home' ? 'home' : 'home-outline'}
@@ -155,6 +184,8 @@ export default function App() {
               style={styles.navItem}
               onPress={() => setActiveTab('history')}
               activeOpacity={0.7}
+              accessibilityRole="tab"
+              accessibilityLabel="Tab Riwayat"
             >
               <Ionicons
                 name={activeTab === 'history' ? 'time' : 'time-outline'}
@@ -172,8 +203,16 @@ export default function App() {
             style={styles.scanFloatingBtn}
             onPress={() => setActiveTab('scan')}
             activeOpacity={0.85}
+            accessibilityRole="tab"
+            accessibilityLabel="Pindai Minuman Kemasan"
           >
-            <View style={[styles.scanIconWrapper, activeTab === 'scan' && styles.scanIconWrapperActive]}>
+            <View
+              style={[
+                styles.scanIconWrapper,
+                isDarkMode && styles.scanIconWrapperDark,
+                activeTab === 'scan' && styles.scanIconWrapperActive,
+              ]}
+            >
               <Ionicons name="camera" size={26} color="#ffffff" />
             </View>
           </TouchableOpacity>
@@ -185,6 +224,8 @@ export default function App() {
               style={styles.navItem}
               onPress={() => setActiveTab('profile')}
               activeOpacity={0.7}
+              accessibilityRole="tab"
+              accessibilityLabel="Tab Profil"
             >
               <Ionicons
                 name={activeTab === 'profile' ? 'person' : 'person-outline'}
@@ -238,6 +279,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 6,
     elevation: 8,
+  },
+  bottomNavDark: {
+    backgroundColor: '#1e293b',
+    borderTopColor: '#334155',
   },
   bottomNavInner: {
     flexDirection: 'row',
@@ -293,5 +338,8 @@ const styles = StyleSheet.create({
   },
   scanIconWrapperActive: {
     backgroundColor: '#16a34a',
+  },
+  scanIconWrapperDark: {
+    borderColor: '#1e293b',
   },
 });

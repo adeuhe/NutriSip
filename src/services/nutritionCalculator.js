@@ -31,11 +31,19 @@ export const NUTRI_COLORS = {
   },
 };
 
+function parseStrictNum(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (value === null || value === undefined) return NaN;
+  const raw = String(value).trim().replace(',', '.');
+  if (!raw || /[eE]/.test(raw)) return NaN;
+  if (!/^-?\d+(\.\d+)?$/.test(raw)) return NaN;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
 function parseNum(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
-  const normalized = String(value ?? '').replace(',', '.').trim();
-  const parsed = parseFloat(normalized);
-  return Number.isFinite(parsed) ? parsed : 0;
+  const n = parseStrictNum(value);
+  return Number.isFinite(n) ? n : 0;
 }
 
 /**
@@ -83,92 +91,143 @@ export function getFatLevel(g) {
   return 'D';
 }
 
+function computeMonotonicScore(finalGrade, sugarPer100, sodiumPer100, fatPer100) {
+  // Skala 0-100 terikat pada band grade agar selalu monoton dan konsisten dengan grade:
+  // Grade A: 90-100 | Grade B: 70-89 | Grade C: 40-69 | Grade D: 0-39
+  if (finalGrade === 'A') {
+    const pSugar = (Math.min(sugarPer100, 0.5) / 0.5) * 4;
+    const pSodium = (Math.min(sodiumPer100, 5.0) / 5.0) * 3;
+    const pFat = (Math.min(fatPer100, 0.5) / 0.5) * 3;
+    return Math.max(90, Math.min(100, Math.round(100 - pSugar - pSodium - pFat)));
+  }
+  if (finalGrade === 'B') {
+    const pSugar = (Math.min(sugarPer100, 6.0) / 6.0) * 8;
+    const pSodium = (Math.min(sodiumPer100, 120.0) / 120.0) * 6;
+    const pFat = (Math.min(fatPer100, 3.0) / 3.0) * 5;
+    return Math.max(70, Math.min(89, Math.round(89 - pSugar - pSodium - pFat)));
+  }
+  if (finalGrade === 'C') {
+    const pSugar = (Math.min(sugarPer100, 12.5) / 12.5) * 13;
+    const pSodium = (Math.min(sodiumPer100, 500.0) / 500.0) * 9;
+    const pFat = (Math.min(fatPer100, 17.0) / 17.0) * 7;
+    return Math.max(40, Math.min(69, Math.round(69 - pSugar - pSodium - pFat)));
+  }
+  // Grade D: 0-39
+  const pSugar = Math.min(18, (Math.max(0, sugarPer100 - 12.5) / 25.0) * 18 + (sugarPer100 > 12.5 ? 6 : 0));
+  const pSodium = Math.min(11, (Math.max(0, sodiumPer100 - 500.0) / 500.0) * 11 + (sodiumPer100 > 500 ? 4 : 0));
+  const pFat = Math.min(10, (Math.max(0, fatPer100 - 17.0) / 20.0) * 10 + (fatPer100 > 17 ? 3 : 0));
+  return Math.max(0, Math.min(39, Math.round(39 - pSugar - pSodium - pFat)));
+}
+
 /**
  * 4. Hitung Nutri-Level Akhir Minuman & Skor (0 - 100)
  */
-export function calculateNutriGrade({ sugar, sodium, fat, servingSize = 100, userProfile = null }) {
-  // Normalisasi ke per 100 ml jika takaran botol/kaleng berbeda
-  const size = parseNum(servingSize) || 100;
-  const ratio = size > 0 ? 100 / size : 1;
-  const sugarPer100 = parseNum(sugar) * (size === 100 ? 1 : ratio);
-  const sodiumPer100 = parseNum(sodium) * (size === 100 ? 1 : ratio);
-  const fatPer100 = parseNum(fat) * (size === 100 ? 1 : ratio);
+export function calculateNutriGrade({
+  sugar,
+  sodium,
+  fat,
+  servingSize,
+  packageSize = null,
+  userProfile = null,
+}) {
+  const size = parseStrictNum(servingSize);
+  if (!Number.isFinite(size) || size <= 0 || size > 5000) {
+    return {
+      isValid: false,
+      validationError: 'Takaran saji harus berupa angka valid antara 1 sampai 5000 ml.',
+    };
+  }
+
+  const rawSugar = parseStrictNum(sugar);
+  const rawSodium = parseStrictNum(sodium);
+  const rawFat = parseStrictNum(fat);
+
+  if (!Number.isFinite(rawSugar) || rawSugar < 0) {
+    return { isValid: false, validationError: 'Kadar gula harus berupa angka >= 0.' };
+  }
+  if (!Number.isFinite(rawSodium) || rawSodium < 0) {
+    return { isValid: false, validationError: 'Kadar natrium harus berupa angka >= 0.' };
+  }
+  if (!Number.isFinite(rawFat) || rawFat < 0) {
+    return { isValid: false, validationError: 'Kadar lemak total harus berupa angka >= 0.' };
+  }
+
+  const pkgRaw = packageSize !== null && packageSize !== undefined && packageSize !== ''
+    ? parseStrictNum(packageSize)
+    : size;
+  if (!Number.isFinite(pkgRaw) || pkgRaw <= 0 || pkgRaw > 10000) {
+    return { isValid: false, validationError: 'Volume kemasan harus berupa angka valid antara 1 sampai 10000 ml.' };
+  }
+
+  // Normalisasi ke per 100 ml
+  const ratio = 100 / size;
+  const sugarPer100 = size === 100 ? rawSugar : rawSugar * ratio;
+  const sodiumPer100 = size === 100 ? rawSodium : rawSodium * ratio;
+  const fatPer100 = size === 100 ? rawFat : rawFat * ratio;
 
   const sugarLvl = getSugarLevel(sugarPer100);
   const sodiumLvl = getSodiumLevel(sodiumPer100);
   const fatLvl = getFatLevel(fatPer100);
 
   const levels = [sugarLvl, sodiumLvl, fatLvl];
-  const countB = levels.filter(l => l === 'B').length;
-  const countC = levels.filter(l => l === 'C').length;
-  const countD = levels.filter(l => l === 'D').length;
-
   let finalGrade = 'A';
-  // Aturan agregasi sesuai database Excel terbaru (Worst-Case / Max Level):
-  // Contoh 1: Gula A, Natrium B, Lemak A -> Overall B (LIGHTGREEN)
-  // Contoh 2: Gula B, Natrium A, Lemak B -> Overall B (LIGHTGREEN)
-  // Contoh semua A -> Overall A (DARKGREEN)
-  // Contoh campuran C dan B -> Overall C (YELLOW)
-  if (countD >= 1) {
-    finalGrade = 'D';
-  } else if (countC >= 1) {
-    finalGrade = 'C';
-  } else if (countB >= 1) {
-    finalGrade = 'B';
-  } else {
-    finalGrade = 'A';
-  }
+  if (levels.includes('D')) finalGrade = 'D';
+  else if (levels.includes('C')) finalGrade = 'C';
+  else if (levels.includes('B')) finalGrade = 'B';
 
-  // Hitung Skor Numerik 0 - 100
-  let score = 100;
-  // Penalti gula (komponen paling krusial pada minuman kemasan)
-  if (sugarLvl === 'B') score -= 10;
-  else if (sugarLvl === 'C') score -= 28;
-  else if (sugarLvl === 'D') score -= 45;
+  const score = computeMonotonicScore(finalGrade, sugarPer100, sodiumPer100, fatPer100);
 
-  // Penalti natrium (pada minuman isotonik/elektrolit)
-  if (sodiumLvl === 'B') score -= 8;
-  else if (sodiumLvl === 'C') score -= 22;
-  else if (sodiumLvl === 'D') score -= 40;
-
-  // Penalti lemak (pada susu kemasan / kopi krimer)
-  if (fatLvl === 'B') score -= 7;
-  else if (fatLvl === 'C') score -= 20;
-  else if (fatLvl === 'D') score -= 35;
-
-  score = Math.max(15, Math.min(100, Math.round(score)));
+  // Hitung total gula satu kemasan penuh vs batas harian (default Kemenkes 50 g)
+  const totalPackageSugar = Number(((sugarPer100 * pkgRaw) / 100).toFixed(1));
+  const dailyLimit = parseStrictNum(userProfile?.dailySugarLimit);
+  const effectiveDailyLimit = Number.isFinite(dailyLimit) && dailyLimit > 0 ? dailyLimit : 50;
+  const dailySugarPercent = Number(((totalPackageSugar / effectiveDailyLimit) * 100).toFixed(1));
 
   // Peringatan Personalisasi Khusus Minuman
   const personalizedAlerts = [];
+  if (dailySugarPercent >= 80) {
+    personalizedAlerts.push({
+      type: dailySugarPercent >= 100 ? 'danger' : 'warning',
+      title: 'Peringatan Total Gula Kemasan',
+      message: `Satu kemasan (${pkgRaw} ml) mengandung ${totalPackageSugar} g gula (${dailySugarPercent}% dari batas harian ${effectiveDailyLimit} g).`,
+    });
+  }
+
   if (userProfile && userProfile.healthFocus) {
     const focus = userProfile.healthFocus.toLowerCase();
     if (focus.includes('diabet') && (sugarLvl === 'C' || sugarLvl === 'D')) {
       personalizedAlerts.push({
         type: 'danger',
         title: 'Peringatan Bahaya Diabetes',
-        message: `Minuman ini mengandung gula Level ${sugarLvl} (${sugarPer100.toFixed(1)}g per 100ml). Gula dalam minuman sangat cepat diserap tubuh dan memicu lonjakan glukosa darah!`
+        message: `Minuman ini mengandung gula Level ${sugarLvl} (${sugarPer100.toFixed(1)}g per 100ml). Gula dalam minuman sangat cepat diserap tubuh dan memicu lonjakan glukosa darah!`,
       });
     }
     if (focus.includes('hipertensi') && (sodiumLvl === 'C' || sodiumLvl === 'D')) {
       personalizedAlerts.push({
         type: 'danger',
         title: 'Peringatan Hipertensi',
-        message: `Minuman ini memiliki kadar natrium Level ${sodiumLvl} (${sodiumPer100.toFixed(0)}mg per 100ml). Batasi porsi agar tekanan darah tetap terkontrol.`
+        message: `Minuman ini memiliki kadar natrium Level ${sodiumLvl} (${sodiumPer100.toFixed(0)}mg per 100ml). Batasi porsi agar tekanan darah tetap terkontrol.`,
       });
     }
     if (focus.includes('lemak') && (fatLvl === 'C' || fatLvl === 'D')) {
       personalizedAlerts.push({
         type: 'warning',
         title: 'Peringatan Lemak / Kolesterol',
-        message: `Kandungan lemak pada minuman ini berada di Level ${fatLvl} (${fatPer100.toFixed(1)}g per 100ml), perhatikan konsumsi krimer dan susu tinggi lemak.`
+        message: `Kandungan lemak total pada minuman ini berada di Level ${fatLvl} (${fatPer100.toFixed(1)}g per 100ml), perhatikan konsumsi krimer dan susu tinggi lemak.`,
       });
     }
   }
 
   return {
+    isValid: true,
     sugar: sugarPer100,
     sodium: sodiumPer100,
     fat: fatPer100,
+    servingSize: size,
+    packageSize: pkgRaw,
+    totalPackageSugar,
+    dailySugarPercent,
+    effectiveDailyLimit,
     sugarLevel: sugarLvl,
     sodiumLevel: sodiumLvl,
     fatLevel: fatLvl,
@@ -183,6 +242,6 @@ export function calculateNutriGrade({ sugar, sodium, fat, servingSize = 100, use
           ? 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
           : finalGrade === 'C'
             ? 'Perhatikan Porsi: Minuman ini memiliki kadar gula atau natrium cukup tinggi.'
-            : 'Waspada Tinggi: Sangat tinggi gula! Hindari konsumsi berlebihan atau terlalu sering.'
+            : 'Waspada Tinggi: Sangat tinggi gula! Hindari konsumsi berlebihan atau terlalu sering.',
   };
 }

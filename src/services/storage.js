@@ -1,7 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearCustomDataset } from './datasetMatcher';
+import { saveGeminiApiKey } from './visionOcr';
 
 const USER_PROFILE_KEY = '@nutrisip_user_profile';
 const SCAN_HISTORY_KEY = '@nutrisip_scan_history';
+const DARK_MODE_KEY = '@nutrisip_dark_mode';
+
+const logDevError = (msg, err) => {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.error(msg, err);
+  }
+};
 
 // Contoh data awal sampel minuman (dari database Excel per 100 ml)
 const INITIAL_BEVERAGE_HISTORY = [
@@ -19,8 +28,8 @@ const INITIAL_BEVERAGE_HISTORY = [
     fatLevel: 'A',
     overallGrade: 'B',
     overallColor: '#22c55e',
-    score: 92,
-    statusText: 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
+    score: 85,
+    statusText: 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.',
   },
   {
     id: 'sample-2',
@@ -36,8 +45,8 @@ const INITIAL_BEVERAGE_HISTORY = [
     fatLevel: 'B',
     overallGrade: 'B',
     overallColor: '#22c55e',
-    score: 85,
-    statusText: 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
+    score: 82,
+    statusText: 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.',
   },
   {
     id: 'sample-3',
@@ -53,29 +62,43 @@ const INITIAL_BEVERAGE_HISTORY = [
     fatLevel: 'B',
     overallGrade: 'C',
     overallColor: '#eab308',
-    score: 57,
-    statusText: 'Perhatikan Porsi: Minuman ini memiliki kadar gula atau natrium cukup tinggi.'
-  }
+    score: 58,
+    statusText: 'Perhatikan Porsi: Minuman ini memiliki kadar gula atau natrium cukup tinggi.',
+  },
 ];
+
+function isValidProfileObject(obj) {
+  return Boolean(obj && typeof obj === 'object' && !Array.isArray(obj) && typeof obj.name === 'string');
+}
+
+function sanitizeHistoryArray(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    item => item && typeof item === 'object' && !Array.isArray(item) && typeof item.id === 'string' && typeof item.productName === 'string'
+  );
+}
 
 export const storageService = {
   // --- Profile Methods ---
   async getUserProfile() {
     try {
       const data = await AsyncStorage.getItem(USER_PROFILE_KEY);
-      return data ? JSON.parse(data) : null;
+      if (!data) return null;
+      const parsed = JSON.parse(data);
+      return isValidProfileObject(parsed) ? parsed : null;
     } catch (e) {
-      console.error('Error fetching user profile:', e);
+      logDevError('Error fetching user profile:', e);
       return null;
     }
   },
 
   async saveUserProfile(profile) {
     try {
+      if (!isValidProfileObject(profile)) return false;
       await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
       return true;
     } catch (e) {
-      console.error('Error saving user profile:', e);
+      logDevError('Error saving user profile:', e);
       return false;
     }
   },
@@ -85,7 +108,26 @@ export const storageService = {
       await AsyncStorage.removeItem(USER_PROFILE_KEY);
       return true;
     } catch (e) {
-      console.error('Error clearing profile:', e);
+      logDevError('Error clearing profile:', e);
+      return false;
+    }
+  },
+
+  // --- Dark Mode Preference ---
+  async getDarkMode() {
+    try {
+      const val = await AsyncStorage.getItem(DARK_MODE_KEY);
+      return val === 'true';
+    } catch {
+      return false;
+    }
+  },
+
+  async saveDarkMode(enabled) {
+    try {
+      await AsyncStorage.setItem(DARK_MODE_KEY, enabled ? 'true' : 'false');
+      return true;
+    } catch {
       return false;
     }
   },
@@ -95,25 +137,29 @@ export const storageService = {
     try {
       const data = await AsyncStorage.getItem(SCAN_HISTORY_KEY);
       if (!data) {
-        // Inisialisasi awal dengan sampel minuman dari database Excel
         await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
         return INITIAL_BEVERAGE_HISTORY;
       }
-      return JSON.parse(data);
+      const parsed = JSON.parse(data);
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return sanitizeHistoryArray(parsed);
     } catch (e) {
-      console.error('Error fetching scan history:', e);
+      logDevError('Error fetching scan history:', e);
       return [];
     }
   },
 
   async addScanItem(item) {
     try {
+      if (!item || typeof item !== 'object' || !item.id) return await this.getScanHistory();
       const current = await this.getScanHistory();
       const updated = [item, ...current];
       await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(updated));
       return updated;
     } catch (e) {
-      console.error('Error adding scan item:', e);
+      logDevError('Error adding scan item:', e);
       return [];
     }
   },
@@ -125,18 +171,33 @@ export const storageService = {
       await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(updated));
       return updated;
     } catch (e) {
-      console.error('Error deleting scan item:', e);
+      logDevError('Error deleting scan item:', e);
       return [];
     }
   },
 
   async clearScanHistory() {
     try {
-      await AsyncStorage.removeItem(SCAN_HISTORY_KEY);
+      await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify([]));
       return [];
     } catch (e) {
-      console.error('Error clearing scan history:', e);
+      logDevError('Error clearing scan history:', e);
       return [];
     }
-  }
+  },
+
+  // --- Privacy: Hapus Semua Data Saya ---
+  async clearAllData() {
+    try {
+      await AsyncStorage.removeItem(USER_PROFILE_KEY);
+      await AsyncStorage.removeItem(SCAN_HISTORY_KEY);
+      await AsyncStorage.removeItem(DARK_MODE_KEY);
+      await clearCustomDataset();
+      await saveGeminiApiKey('');
+      return true;
+    } catch (e) {
+      logDevError('Error clearing all data:', e);
+      return false;
+    }
+  },
 };

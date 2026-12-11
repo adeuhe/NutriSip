@@ -23,6 +23,10 @@ export default function ResultModal({
     sugar,
     sodium,
     fat,
+    packageSize,
+    totalPackageSugar,
+    dailySugarPercent,
+    effectiveDailyLimit,
     sugarLevel,
     sodiumLevel,
     fatLevel,
@@ -44,7 +48,7 @@ export default function ResultModal({
               <MaterialCommunityIcons name="cup-water" size={14} color="#15803d" />
               <Text style={styles.badgeSuccessText}>Hasil Nutri-Grade Minuman</Text>
             </View>
-            <TouchableOpacity onPress={onCloseOnly} style={styles.closeBtn}>
+            <TouchableOpacity onPress={onCloseOnly} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Tutup hasil">
               <Ionicons name="close" size={22} color="#64748b" />
             </TouchableOpacity>
           </View>
@@ -78,6 +82,17 @@ export default function ResultModal({
               <Ionicons name="bulb-outline" size={18} color="#059669" />
               <Text style={styles.summaryText}>{summary}</Text>
             </View>
+
+            {/* Total Kemasan vs Batas Harian */}
+            {typeof totalPackageSugar === 'number' ? (
+              <View style={styles.packageBox}>
+                <MaterialCommunityIcons name="bottle-soda-outline" size={18} color="#0369a1" />
+                <Text style={styles.packageText}>
+                  Total 1 kemasan ({packageSize || 100} ml):{' '}
+                  <Text style={{ fontWeight: '800' }}>{totalPackageSugar} g gula</Text> ({dailySugarPercent ?? 0}% dari batas harian {effectiveDailyLimit || 50} g).
+                </Text>
+              </View>
+            ) : null}
 
             {/* Personalized Alerts */}
             {personalizedAlerts.map((alert, idx) => (
@@ -172,6 +187,14 @@ export default function ResultModal({
               <MaterialCommunityIcons name="content-save-check-outline" size={16} color="#64748b" />
               <Text style={styles.storageHintText}>
                 Menekan tombol simpan akan merekam minuman ini ke riwayat lokal Anda.
+              </Text>
+            </View>
+
+            {/* Medical Disclaimer */}
+            <View style={styles.disclaimerBox}>
+              <Ionicons name="medical-outline" size={16} color="#64748b" />
+              <Text style={styles.disclaimerText}>
+                Disclaimer: Hasil bersifat edukatif, bukan saran atau diagnosis medis. Pembacaan OCR dapat mengandung kesalahan—selalu cek label fisik kemasan dan konsultasikan dengan tenaga kesehatan bila memiliki diabetes atau hipertensi.
               </Text>
             </View>
           </ScrollView>
@@ -412,6 +435,39 @@ const styles = StyleSheet.create({
   storageHintText: {
     fontSize: 11,
     color: '#64748b',
+    flex: 1,
+  },
+  packageBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#e0f2fe',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  packageText: {
+    fontSize: 12,
+    color: '#0c4a6e',
+    flex: 1,
+    lineHeight: 17,
+  },
+  disclaimerBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 8,
+  },
+  disclaimerText: {
+    fontSize: 11,
+    color: '#64748b',
+    flex: 1,
+    lineHeight: 16,
   },
   footerButtons: {
     flexDirection: 'row',

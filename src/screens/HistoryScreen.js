@@ -11,7 +11,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
 import { NUTRI_COLORS } from '../services/nutritionCalculator';
 
-export default function HistoryScreen({ history, onHistoryUpdated }) {
+export default function HistoryScreen({ history, isDarkMode = false, onHistoryUpdated }) {
   const [selectedFilter, setSelectedFilter] = useState('ALL');
 
   const filteredHistory = history.filter(item => {
@@ -50,41 +50,47 @@ export default function HistoryScreen({ history, onHistoryUpdated }) {
 
   const renderItem = ({ item }) => {
     const gradeColor = NUTRI_COLORS[item.overallGrade]?.hex || '#22c55e';
-    const dateFormatted = new Date(item.timestamp).toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const parsedDate = item.timestamp ? new Date(item.timestamp) : null;
+    const dateFormatted =
+      parsedDate && !Number.isNaN(parsedDate.getTime())
+        ? parsedDate.toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : 'Tanggal tidak valid';
 
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, isDarkMode && styles.cardDark]}>
         <View style={styles.cardHeader}>
           <View style={[styles.gradeBadge, { backgroundColor: gradeColor }]}>
             <Text style={styles.gradeText}>{item.overallGrade}</Text>
           </View>
           <View style={styles.headerInfo}>
-            <Text style={styles.productName} numberOfLines={1}>
+            <Text style={[styles.productName, isDarkMode && styles.textDarkPrimary]} numberOfLines={1}>
               {item.productName}
             </Text>
             <Text style={styles.dateText}>{dateFormatted} • {item.servingSize || 100}ml</Text>
           </View>
 
-          <View style={styles.scorePill}>
-            <Text style={styles.scoreText}>{item.score}</Text>
+          <View style={[styles.scorePill, isDarkMode && styles.scorePillDark]}>
+            <Text style={[styles.scoreText, isDarkMode && styles.textDarkPrimary]}>{item.score}</Text>
             <Text style={styles.scoreSub}>pts</Text>
           </View>
 
           <TouchableOpacity
             style={styles.deleteBtn}
             onPress={() => handleDeleteItem(item.id, item.productName)}
+            accessibilityRole="button"
+            accessibilityLabel={`Hapus ${item.productName}`}
           >
             <Ionicons name="trash-outline" size={16} color="#94a3b8" />
           </TouchableOpacity>
         </View>
 
         {/* 3 Nutrient values chips */}
-        <View style={styles.nutrientChips}>
+        <View style={[styles.nutrientChips, isDarkMode && styles.nutrientChipsDark]}>
           <View style={styles.chipItem}>
             <Text style={styles.chipLabel}>Gula:</Text>
             <Text style={[styles.chipVal, { color: NUTRI_COLORS[item.sugarLevel]?.hex || '#334155' }]}>
@@ -111,12 +117,14 @@ export default function HistoryScreen({ history, onHistoryUpdated }) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isDarkMode && styles.containerDark]}>
       {/* Top Header Row */}
       <View style={styles.topRow}>
         <View>
-          <Text style={styles.title}>Riwayat Pindaian Minuman</Text>
-          <Text style={styles.subTitle}>{filteredHistory.length} produk minuman tersimpan di memori</Text>
+          <Text style={[styles.title, isDarkMode && styles.textDarkPrimary]}>Riwayat Pindaian Minuman</Text>
+          <Text style={[styles.subTitle, isDarkMode && styles.textDarkSecondary]}>
+            {filteredHistory.length} produk minuman tersimpan di memori
+          </Text>
         </View>
 
         {history.length > 0 && (
@@ -323,5 +331,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 30,
     lineHeight: 17,
+  },
+  containerDark: {
+    backgroundColor: '#0f172a',
+  },
+  cardDark: {
+    backgroundColor: '#1e293b',
+    borderColor: '#334155',
+  },
+  scorePillDark: {
+    backgroundColor: '#334155',
+  },
+  nutrientChipsDark: {
+    backgroundColor: '#0f172a',
+  },
+  textDarkPrimary: {
+    color: '#f8fafc',
+  },
+  textDarkSecondary: {
+    color: '#94a3b8',
   },
 });

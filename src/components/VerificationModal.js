@@ -9,6 +9,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -20,6 +21,7 @@ export default function VerificationModal({
 }) {
   const [productName, setProductName] = useState(initialData?.productName || 'Minuman Kemasan');
   const [servingSize, setServingSize] = useState(String(initialData?.servingSize || 100));
+  const [packageSize, setPackageSize] = useState(String(initialData?.packageSize || initialData?.servingSize || 100));
   const [sugar, setSugar] = useState(String(initialData?.sugar ?? 0.3));
   const [sodium, setSodium] = useState(String(initialData?.sodium ?? 17.0));
   const [fat, setFat] = useState(String(initialData?.fat ?? 0.2));
@@ -31,24 +33,52 @@ export default function VerificationModal({
     if (initialData) {
       setProductName(initialData.productName || 'Minuman Kemasan');
       setServingSize(String(initialData.servingSize || 100));
+      setPackageSize(String(initialData.packageSize || initialData.servingSize || 100));
       setSugar(String(initialData.sugar ?? 0.3));
       setSodium(String(initialData.sodium ?? 17.0));
       setFat(String(initialData.fat ?? 0.2));
     }
   }
 
+  const parseStrictInput = val => {
+    const raw = String(val ?? '').trim().replace(',', '.');
+    if (!raw || /[eE]/.test(raw) || !/^-?\d+(\.\d+)?$/.test(raw)) return NaN;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : NaN;
+  };
+
   const toNumber = val => {
-    const parsed = parseFloat(String(val ?? '').replace(',', '.'));
+    const parsed = parseStrictInput(val);
     return Number.isFinite(parsed) ? parsed : 0;
   };
 
   const handleCalculate = () => {
+    const sSize = parseStrictInput(servingSize);
+    const pSize = packageSize.trim() ? parseStrictInput(packageSize) : sSize;
+    const gSugar = parseStrictInput(sugar);
+    const mgSodium = parseStrictInput(sodium);
+    const gFat = parseStrictInput(fat);
+
+    if (!Number.isFinite(sSize) || sSize <= 0 || sSize > 5000) {
+      Alert.alert('Input Tidak Valid', 'Takaran saji harus berupa angka antara 1 sampai 5000 ml.');
+      return;
+    }
+    if (!Number.isFinite(pSize) || pSize <= 0 || pSize > 10000) {
+      Alert.alert('Input Tidak Valid', 'Volume total kemasan harus berupa angka antara 1 sampai 10000 ml.');
+      return;
+    }
+    if (!Number.isFinite(gSugar) || gSugar < 0 || !Number.isFinite(mgSodium) || mgSodium < 0 || !Number.isFinite(gFat) || gFat < 0) {
+      Alert.alert('Input Tidak Valid', 'Nilai gula, natrium, dan lemak harus berupa angka >= 0 (tanpa huruf, tanda minus, atau notasi e).');
+      return;
+    }
+
     onConfirmCalculation({
       productName: productName.trim() || 'Produk Minuman Kemasan',
-      servingSize: toNumber(servingSize) || 100,
-      sugar: toNumber(sugar),
-      sodium: toNumber(sodium),
-      fat: toNumber(fat),
+      servingSize: sSize,
+      packageSize: pSize,
+      sugar: gSugar,
+      sodium: mgSodium,
+      fat: gFat,
     });
   };
 
@@ -64,7 +94,7 @@ export default function VerificationModal({
             <View style={styles.badgeStep}>
               <Text style={styles.badgeStepText}>LANGKAH 3 DARI 6 (KENDALI PENGGUNA)</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Tutup verifikasi">
               <Ionicons name="close" size={22} color="#64748b" />
             </TouchableOpacity>
           </View>
@@ -116,6 +146,23 @@ export default function VerificationModal({
                   Perhatian: Masukkan volume cairan siap minum (ml), misalnya 150 ml untuk minuman seduh/sachet — bukan berat serbuk (g).
                 </Text>
               ) : null}
+            </View>
+
+            {/* Volume Total Kemasan (ml) */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Volume Total Kemasan / Botol (ml)</Text>
+              <View style={styles.inputWrapper}>
+                <MaterialCommunityIcons name="bottle-soda-outline" size={18} color="#64748b" style={styles.icon} />
+                <TextInput
+                  style={styles.input}
+                  value={packageSize}
+                  onChangeText={setPackageSize}
+                  keyboardType="numeric"
+                  placeholder="250"
+                  placeholderTextColor="#94a3b8"
+                />
+                <Text style={styles.unitText}>ml / botol</Text>
+              </View>
             </View>
 
             {/* 3 Parameter Gizi Utama */}
