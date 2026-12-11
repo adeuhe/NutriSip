@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,14 @@ import {
   Alert,
   ActivityIndicator,
   ScrollView,
+  Platform,
+  Linking,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import VerificationModal from '../components/VerificationModal';
 import ResultModal from '../components/ResultModal';
+import WebCameraModal from '../components/WebCameraModal';
 import { calculateNutriGrade } from '../services/nutritionCalculator';
 import { storageService } from '../services/storage';
 import { extractNutritionFromImage } from '../services/visionOcr';
@@ -27,6 +30,28 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
   const [selectedImageBase64, setSelectedImageBase64] = useState(null);
   const [selectedImageMimeType, setSelectedImageMimeType] = useState('image/jpeg');
   const [analyzing, setAnalyzing] = useState(false);
+  const [showWebCamera, setShowWebCamera] = useState(false);
+
+  // Pulihkan hasil kamera Android jika MainActivity sempat dimatikan OS
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !ImagePicker.getPendingResultAsync) return;
+    ImagePicker.getPendingResultAsync().then(pending => {
+      if (pending && !pending.canceled && pending.assets?.length) {
+        const asset = pending.assets[0];
+        setSelectedImage(asset.uri);
+        setSelectedImageBase64(asset.base64 || null);
+        setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
+      }
+    }).catch(() => {});
+  }, []);
+
+  const showAlert = (title, message, buttons) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && (!buttons || buttons.length <= 1)) {
+      window.alert(`${title}\n\n${message}`);
+      return;
+    }
+    Alert.alert(title, message, buttons);
+  };
 
   // Modals state
   const [showVerificationModal, setShowVerificationModal] = useState(false);
@@ -36,17 +61,55 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
 
   // Ambil gambar kemasan minuman dari kamera
   const handleTakePhoto = async () => {
+    if (Platform.OS === 'web') {
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        setShowWebCamera(true);
+        return;
+      }
+      // Fallback file/camera input tanpa await izin agar user gesture tetap valid di browser
+      try {
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          base64: true,
+        });
+        if (!result.canceled && result.assets?.length) {
+          const asset = result.assets[0];
+          setSelectedImage(asset.uri);
+          setSelectedImageBase64(asset.base64 || null);
+          setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
+        }
+      } catch {
+        showAlert('Kamera Tidak Tersedia', 'Silakan gunakan tombol Unggah Galeri untuk memilih foto.');
+      }
+      return;
+    }
+
     try {
-      const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permissionResult.granted) {
+      const currentPerm = await ImagePicker.getCameraPermissionsAsync();
+      let granted = currentPerm.granted;
+      if (!granted) {
+        const req = await ImagePicker.requestCameraPermissionsAsync();
+        granted = req.granted;
+        if (!granted && req.canAskAgain === false) {
+          Alert.alert(
+            'Izin Kamera Diblokir',
+            'Aktifkan izin Kamera untuk NutriSip di Pengaturan perangkat Anda.',
+            [
+              { text: 'Batal', style: 'cancel' },
+              { text: 'Buka Pengaturan', onPress: () => Linking.openSettings() },
+            ]
+          );
+          return;
+        }
+      }
+      if (!granted) {
         Alert.alert('Izin Ditolak', 'Aplikasi memerlukan izin kamera untuk memotret botol/kaleng minuman.');
         return;
       }
 
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
+        allowsEditing: false,
         quality: 0.8,
         base64: true,
       });
@@ -58,24 +121,25 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
       }
     } catch (e) {
-      console.error(e);
-      Alert.alert('Error', 'Gagal membuka kamera perangkat.');
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error(e);
+      Alert.alert('Error Kamera', 'Gagal membuka kamera perangkat. Pastikan izin kamera aktif atau gunakan Unggah Galeri.');
     }
   };
 
   // Pilih gambar kemasan minuman dari galeri
   const handlePickFromGallery = async () => {
     try {
-      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permissionResult.granted) {
-        Alert.alert('Izin Ditolak', 'Aplikasi memerlukan izin galeri untuk memilih foto kemasan minuman.');
-        return;
+      if (Platform.OS !== 'web') {
+        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permissionResult.granted) {
+          Alert.alert('Izin Ditolak', 'Aplikasi memerlukan izin galeri untuk memilih foto kemasan minuman.');
+          return;
+        }
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
+        allowsEditing: false,
         quality: 0.8,
         base64: true,
       });
@@ -87,8 +151,8 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
       }
     } catch (e) {
-      console.error(e);
-      Alert.alert('Error', 'Gagal membuka galeri perangkat.');
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error(e);
+      showAlert('Error', 'Gagal membuka galeri perangkat.');
     }
   };
 
@@ -357,6 +421,18 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         productName={calculationResult?.productName}
         onSaveAndClose={handleSaveToHistory}
         onCloseOnly={() => setShowResultModal(false)}
+      />
+
+      <WebCameraModal
+        visible={showWebCamera}
+        onClose={() => setShowWebCamera(false)}
+        onCapture={({ uri, base64, mimeType }) => {
+          setShowWebCamera(false);
+          setSelectedImage(uri);
+          setSelectedImageBase64(base64);
+          setSelectedImageMimeType(mimeType);
+        }}
+        onFallbackFile={handlePickFromGallery}
       />
     </ScrollView>
   );
