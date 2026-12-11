@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,11 +10,26 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
+import { getGeminiApiKey, saveGeminiApiKey } from '../services/visionOcr';
 
 export default function ProfileScreen({ userProfile, onProfileUpdated, onResetProfile }) {
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(userProfile?.name || '');
   const [dailySugarLimit, setDailySugarLimit] = useState(String(userProfile?.dailySugarLimit || 30));
+  const [geminiKey, setGeminiKey] = useState('');
+
+  useEffect(() => {
+    getGeminiApiKey().then(key => {
+      if (key) setGeminiKey(key);
+    });
+  }, []);
+
+  const handleSaveGeminiKey = async () => {
+    const ok = await saveGeminiApiKey(geminiKey);
+    if (ok) {
+      Alert.alert('Tersimpan', geminiKey.trim() ? 'Gemini API Key berhasil disimpan untuk OCR Vision.' : 'Gemini API Key dihapus.');
+    }
+  };
 
   const handleSaveEdit = async () => {
     if (!name.trim()) {
@@ -146,6 +161,26 @@ export default function ProfileScreen({ userProfile, onProfileUpdated, onResetPr
           </View>
           <Text style={styles.infoRowVal}>2000 mg / hari</Text>
         </View>
+      </View>
+
+      {/* Pengaturan AI Vision OCR */}
+      <View style={styles.infoCard}>
+        <Text style={styles.cardHeader}>AI Vision OCR (Gemini API Key)</Text>
+        <Text style={[styles.dbStatusSub, { marginBottom: 8 }]}>
+          Digunakan untuk membaca tabel Informasi Nilai Gizi dari foto kemasan minuman secara deterministik.
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={geminiKey}
+          onChangeText={setGeminiKey}
+          placeholder="Tempel Gemini API Key di sini (AIza...)"
+          placeholderTextColor="#94a3b8"
+          secureTextEntry
+          autoCapitalize="none"
+        />
+        <TouchableOpacity style={styles.saveEditBtn} onPress={handleSaveGeminiKey}>
+          <Text style={styles.saveEditBtnText}>Simpan API Key OCR</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Database Technical Info */}

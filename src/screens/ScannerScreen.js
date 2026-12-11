@@ -15,45 +15,17 @@ import VerificationModal from '../components/VerificationModal';
 import ResultModal from '../components/ResultModal';
 import { calculateNutriGrade } from '../services/nutritionCalculator';
 import { storageService } from '../services/storage';
+import { extractNutritionFromImage } from '../services/visionOcr';
+import { findBestDatasetMatch, saveToCustomDataset } from '../services/datasetMatcher';
+import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
 
-// Contoh sampel uji coba cepat kategori produk minuman (berdasarkan database Excel per 100 ml)
-const PRESET_BEVERAGE_SAMPLES = [
-  {
-    name: 'Teh Hijau Rendah Gula (Botol)',
-    sugar: 0.3,
-    sodium: 17.0,
-    fat: 0.2,
-    servingSize: 100,
-    type: 'Teh Kemasan',
-  },
-  {
-    name: 'Susu Kedelai Murni (Kotak)',
-    sugar: 3.0,
-    sodium: 3.0,
-    fat: 0.7,
-    servingSize: 100,
-    type: 'Susu UHT',
-  },
-  {
-    name: 'Kopi Susu Gula Aren (Kaleng)',
-    sugar: 8.0,
-    sodium: 100.0,
-    fat: 2.0,
-    servingSize: 100,
-    type: 'Kopi Kemasan',
-  },
-  {
-    name: 'Minuman Isotonik (Botol 500ml)',
-    sugar: 6.5,
-    sodium: 160.0,
-    fat: 0.0,
-    servingSize: 100,
-    type: 'Isotonik',
-  },
-];
+// Contoh sampel uji coba cepat kategori produk minuman (berdasarkan dataset per 100 ml)
+const PRESET_BEVERAGE_SAMPLES = SEED_BEVERAGE_DATASET.slice(0, 4);
 
 export default function ScannerScreen({ userProfile, onScanSaved }) {
   const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedImageBase64, setSelectedImageBase64] = useState(null);
+  const [selectedImageMimeType, setSelectedImageMimeType] = useState('image/jpeg');
   const [analyzing, setAnalyzing] = useState(false);
 
   // Modals state
@@ -72,14 +44,18 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
       }
 
       const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.8,
+        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setSelectedImage(result.assets[0].uri);
+        const asset = result.assets[0];
+        setSelectedImage(asset.uri);
+        setSelectedImageBase64(asset.base64 || null);
+        setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
       }
     } catch (e) {
       console.error(e);
@@ -97,14 +73,18 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.8,
+        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setSelectedImage(result.assets[0].uri);
+        const asset = result.assets[0];
+        setSelectedImage(asset.uri);
+        setSelectedImageBase64(asset.base64 || null);
+        setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
       }
     } catch (e) {
       console.error(e);
@@ -120,31 +100,90 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
       sugar: preset.sugar,
       sodium: preset.sodium,
       fat: preset.fat,
+      source: 'dataset',
     });
-    setSelectedImage('https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=400&q=80');
+    setSelectedImage(null);
+    setSelectedImageBase64(null);
     setShowVerificationModal(true);
   };
 
-  // Eksekusi Langkah 2: Simulasi OCR Minuman -> Membuka Titik Kendali (Langkah 3)
-  const handleStartAnalysis = () => {
+  // Eksekusi Langkah 2: OCR AI Vision + Pencocokan Dataset -> Membuka Titik Kendali (Langkah 3)
+  const handleStartAnalysis = async () => {
+    if (!selectedImage || !selectedImageBase64) {
+      Alert.alert(
+        'Foto Belum Dipilih',
+        'Silakan ambil foto atau unggah gambar label nutrisi minuman terlebih dahulu, atau pilih sampel cepat di bawah.'
+      );
+      return;
+    }
+
     setAnalyzing(true);
-    setTimeout(() => {
-      setAnalyzing(false);
-      // Data terstruktur hasil bacaan OCR kemasan minuman
-      setOcrData({
-        productName: 'Minuman Teh Manis Kemasan 250ml',
-        servingSize: 100,
-        sugar: 4.5,
-        sodium: 20.0,
-        fat: 0.0,
+    try {
+      const ocrResult = await extractNutritionFromImage({
+        base64: selectedImageBase64,
+        mimeType: selectedImageMimeType,
       });
+
+      // Cocokkan nama produk dengan dataset agar hasil minuman yang sama selalu identik
+      const datasetMatch = await findBestDatasetMatch(ocrResult.productName);
+      if (datasetMatch) {
+        const matched = datasetMatch.item;
+        setOcrData({
+          productName: matched.name,
+          servingSize: matched.servingSize,
+          sugar: matched.sugar,
+          sodium: matched.sodium,
+          fat: matched.fat,
+          source: 'dataset',
+        });
+      } else {
+        setOcrData({
+          ...ocrResult,
+          source: 'ocr',
+        });
+      }
       setShowVerificationModal(true);
-    }, 1200);
+    } catch (error) {
+      if (error.code === 'API_KEY_MISSING') {
+        Alert.alert(
+          'API Key Gemini Belum Diatur',
+          'Untuk membaca foto kemasan otomatis dengan AI Vision, masukkan Gemini API Key di tab Profil (atau atur EXPO_PUBLIC_GEMINI_API_KEY di .env).\n\nAnda tetap bisa mengisi atau memverifikasi data secara manual.',
+          [
+            { text: 'Tutup', style: 'cancel' },
+            {
+              text: 'Isi Manual',
+              onPress: () => {
+                setOcrData({
+                  productName: '',
+                  servingSize: 100,
+                  sugar: 0,
+                  sodium: 0,
+                  fat: 0,
+                  source: 'manual',
+                });
+                setShowVerificationModal(true);
+              },
+            },
+          ]
+        );
+      } else {
+        console.error('OCR Error:', error);
+        Alert.alert(
+          'Gagal Membaca Gambar',
+          error.message || 'Pastikan foto label Informasi Nilai Gizi terlihat jelas dan koneksi internet aktif.'
+        );
+      }
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   // Eksekusi Langkah 4 & 5 (Kalkulasi Skor Minuman) -> Membuka Langkah 6 (Hasil)
-  const handleConfirmCalculation = verifiedData => {
+  const handleConfirmCalculation = async verifiedData => {
     setShowVerificationModal(false);
+
+    // Simpan ke dataset lokal agar pemindaian berikutnya untuk produk sama konsisten
+    await saveToCustomDataset(verifiedData);
 
     const calculated = calculateNutriGrade({
       sugar: verifiedData.sugar,
@@ -232,7 +271,13 @@ export default function ScannerScreen({ userProfile, onScanSaved }) {
         </View>
 
         {selectedImage && (
-          <TouchableOpacity onPress={() => setSelectedImage(null)} style={styles.changePhotoBtn}>
+          <TouchableOpacity
+            onPress={() => {
+              setSelectedImage(null);
+              setSelectedImageBase64(null);
+            }}
+            style={styles.changePhotoBtn}
+          >
             <Text style={styles.changePhotoText}>Ganti Foto</Text>
           </TouchableOpacity>
         )}

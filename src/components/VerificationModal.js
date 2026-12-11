@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
   View,
@@ -18,13 +18,16 @@ export default function VerificationModal({
   onClose,
   onConfirmCalculation,
 }) {
-  const [productName, setProductName] = useState('');
-  const [servingSize, setServingSize] = useState('100');
-  const [sugar, setSugar] = useState('');
-  const [sodium, setSodium] = useState('');
-  const [fat, setFat] = useState('');
+  const [productName, setProductName] = useState(initialData?.productName || 'Minuman Kemasan');
+  const [servingSize, setServingSize] = useState(String(initialData?.servingSize || 100));
+  const [sugar, setSugar] = useState(String(initialData?.sugar ?? 0.3));
+  const [sodium, setSodium] = useState(String(initialData?.sodium ?? 17.0));
+  const [fat, setFat] = useState(String(initialData?.fat ?? 0.2));
+  const [prevSyncKey, setPrevSyncKey] = useState(null);
 
-  useEffect(() => {
+  const syncKey = visible ? JSON.stringify(initialData || {}) : null;
+  if (visible && syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (initialData) {
       setProductName(initialData.productName || 'Minuman Kemasan');
       setServingSize(String(initialData.servingSize || 100));
@@ -32,15 +35,20 @@ export default function VerificationModal({
       setSodium(String(initialData.sodium ?? 17.0));
       setFat(String(initialData.fat ?? 0.2));
     }
-  }, [initialData, visible]);
+  }
+
+  const toNumber = val => {
+    const parsed = parseFloat(String(val ?? '').replace(',', '.'));
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
 
   const handleCalculate = () => {
     onConfirmCalculation({
       productName: productName.trim() || 'Produk Minuman Kemasan',
-      servingSize: parseFloat(servingSize) || 100,
-      sugar: parseFloat(sugar) || 0,
-      sodium: parseFloat(sodium) || 0,
-      fat: parseFloat(fat) || 0,
+      servingSize: toNumber(servingSize) || 100,
+      sugar: toNumber(sugar),
+      sodium: toNumber(sodium),
+      fat: toNumber(fat),
     });
   };
 
@@ -63,8 +71,13 @@ export default function VerificationModal({
 
           <Text style={styles.title}>Titik Kendali: Verifikasi Nutrisi Minuman</Text>
           <Text style={styles.subtitle}>
-            Sistem OCR membaca tabel Informasi Nilai Gizi dari botol/kaleng. Anda adalah penentu angka
-            sebelum skor dan grade akhir dinilai.
+            {initialData?.source === 'dataset'
+              ? 'Cocok dengan Dataset Minuman! Angka gizi diambil konsisten dari database agar hasil selalu sama.'
+              : initialData?.source === 'ocr' && initialData?.isTableVisible === false
+              ? 'Foto tampak depan kemasan (tabel Informasi Nilai Gizi tidak terlihat) dan belum ada di dataset. Foto bagian belakang kemasan atau isi angka sekali—setelah dianalisis akan tersimpan otomatis.'
+              : initialData?.source === 'ocr'
+              ? 'Hasil pembacaan AI Vision OCR. Periksa angka sebelum menghitung grade akhir.'
+              : 'Masukkan atau periksa angka Informasi Nilai Gizi per takaran saji sebelum menghitung grade akhir.'}
           </Text>
 
           <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>

@@ -17,10 +17,10 @@ const INITIAL_BEVERAGE_HISTORY = [
     sugarLevel: 'A',
     sodiumLevel: 'B',
     fatLevel: 'A',
-    overallGrade: 'A',
-    overallColor: '#166534',
+    overallGrade: 'B',
+    overallColor: '#22c55e',
     score: 92,
-    statusText: 'Sangat Sehat & Aman untuk Minuman Harian'
+    statusText: 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
   },
   {
     id: 'sample-2',
@@ -34,10 +34,10 @@ const INITIAL_BEVERAGE_HISTORY = [
     sugarLevel: 'B',
     sodiumLevel: 'A',
     fatLevel: 'B',
-    overallGrade: 'A',
-    overallColor: '#166534',
-    score: 88,
-    statusText: 'Nutrisi Baik, Seimbang untuk Dikonsumsi'
+    overallGrade: 'B',
+    overallColor: '#22c55e',
+    score: 85,
+    statusText: 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
   },
   {
     id: 'sample-3',
@@ -51,10 +51,10 @@ const INITIAL_BEVERAGE_HISTORY = [
     sugarLevel: 'C',
     sodiumLevel: 'B',
     fatLevel: 'B',
-    overallGrade: 'B',
-    overallColor: '#22c55e',
-    score: 72,
-    statusText: 'Perhatikan Porsi: Kadar Gula Cair Cukup Tinggi'
+    overallGrade: 'C',
+    overallColor: '#eab308',
+    score: 57,
+    statusText: 'Perhatikan Porsi: Minuman ini memiliki kadar gula atau natrium cukup tinggi.'
   }
 ];
 

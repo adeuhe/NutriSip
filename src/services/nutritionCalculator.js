@@ -31,6 +31,13 @@ export const NUTRI_COLORS = {
   },
 };
 
+function parseNum(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const normalized = String(value ?? '').replace(',', '.').trim();
+  const parsed = parseFloat(normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 /**
  * 1. Evaluasi Level Gula Minuman (per 100 ml)
  * <= 0.5         => Level A
@@ -39,7 +46,7 @@ export const NUTRI_COLORS = {
  * > 12.5         => Level D
  */
 export function getSugarLevel(g) {
-  const val = parseFloat(g) || 0;
+  const val = parseNum(g);
   if (val <= 0.5) return 'A';
   if (val <= 6.0) return 'B';
   if (val <= 12.5) return 'C';
@@ -54,7 +61,7 @@ export function getSugarLevel(g) {
  * > 500.0          => Level D
  */
 export function getSodiumLevel(mg) {
-  const val = parseFloat(mg) || 0;
+  const val = parseNum(mg);
   if (val <= 5.0) return 'A';
   if (val <= 120.0) return 'B';
   if (val <= 500.0) return 'C';
@@ -69,7 +76,7 @@ export function getSodiumLevel(mg) {
  * > 17.0         => Level D
  */
 export function getFatLevel(g) {
-  const val = parseFloat(g) || 0;
+  const val = parseNum(g);
   if (val <= 0.5) return 'A';
   if (val <= 3.0) return 'B';
   if (val <= 17.0) return 'C';
@@ -81,36 +88,35 @@ export function getFatLevel(g) {
  */
 export function calculateNutriGrade({ sugar, sodium, fat, servingSize = 100, userProfile = null }) {
   // Normalisasi ke per 100 ml jika takaran botol/kaleng berbeda
-  const ratio = servingSize > 0 ? 100 / servingSize : 1;
-  const sugarPer100 = (parseFloat(sugar) || 0) * (servingSize === 100 ? 1 : ratio);
-  const sodiumPer100 = (parseFloat(sodium) || 0) * (servingSize === 100 ? 1 : ratio);
-  const fatPer100 = (parseFloat(fat) || 0) * (servingSize === 100 ? 1 : ratio);
+  const size = parseNum(servingSize) || 100;
+  const ratio = size > 0 ? 100 / size : 1;
+  const sugarPer100 = parseNum(sugar) * (size === 100 ? 1 : ratio);
+  const sodiumPer100 = parseNum(sodium) * (size === 100 ? 1 : ratio);
+  const fatPer100 = parseNum(fat) * (size === 100 ? 1 : ratio);
 
   const sugarLvl = getSugarLevel(sugarPer100);
   const sodiumLvl = getSodiumLevel(sodiumPer100);
   const fatLvl = getFatLevel(fatPer100);
 
   const levels = [sugarLvl, sodiumLvl, fatLvl];
-  const countA = levels.filter(l => l === 'A').length;
   const countB = levels.filter(l => l === 'B').length;
   const countC = levels.filter(l => l === 'C').length;
   const countD = levels.filter(l => l === 'D').length;
 
-  let finalGrade = 'B';
-  // Aturan agregasi sesuai database Excel:
-  // Contoh 1: Gula A, Natrium B, Lemak A -> Overall A
-  // Contoh 2: Gula B, Natrium A, Lemak B -> Overall A
-  // Contoh campuran: Gula C, Natrium B, Lemak B -> Overall B
+  let finalGrade = 'A';
+  // Aturan agregasi sesuai database Excel terbaru (Worst-Case / Max Level):
+  // Contoh 1: Gula A, Natrium B, Lemak A -> Overall B (LIGHTGREEN)
+  // Contoh 2: Gula B, Natrium A, Lemak B -> Overall B (LIGHTGREEN)
+  // Contoh semua A -> Overall A (DARKGREEN)
+  // Contoh campuran C dan B -> Overall C (YELLOW)
   if (countD >= 1) {
-    finalGrade = countD >= 2 ? 'D' : 'C';
+    finalGrade = 'D';
   } else if (countC >= 1) {
-    finalGrade = countC >= 2 ? 'C' : 'B';
-  } else if (countA >= 2) {
-    finalGrade = 'A';
-  } else if (countA === 1 && countB === 2) {
-    finalGrade = 'A';
-  } else {
+    finalGrade = 'C';
+  } else if (countB >= 1) {
     finalGrade = 'B';
+  } else {
+    finalGrade = 'A';
   }
 
   // Hitung Skor Numerik 0 - 100
