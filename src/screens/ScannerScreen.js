@@ -189,23 +189,31 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         mimeType: selectedImageMimeType,
       });
 
-      // Cocokkan nama produk dengan dataset agar hasil minuman yang sama selalu identik
-      const datasetMatch = await findBestDatasetMatch(ocrResult.productName);
-      if (datasetMatch) {
-        const matched = datasetMatch.item;
-        setOcrData({
-          productName: matched.name,
-          servingSize: matched.servingSize,
-          sugar: matched.sugar,
-          sodium: matched.sodium,
-          fat: matched.fat,
-          source: 'dataset',
-        });
-      } else {
+      // Prioritaskan angka langsung dari foto jika tabel Informasi Nilai Gizi terlihat.
+      // Gunakan pencocokan dataset hanya sebagai fallback jika tabel gizi tidak terlihat di foto.
+      if (ocrResult.isTableVisible) {
         setOcrData({
           ...ocrResult,
           source: 'ocr',
         });
+      } else {
+        const datasetMatch = await findBestDatasetMatch(ocrResult.productName);
+        if (datasetMatch) {
+          const matched = datasetMatch.item;
+          setOcrData({
+            productName: matched.name,
+            servingSize: matched.servingSize,
+            sugar: matched.sugar,
+            sodium: matched.sodium,
+            fat: matched.fat,
+            source: 'dataset',
+          });
+        } else {
+          setOcrData({
+            ...ocrResult,
+            source: 'ocr',
+          });
+        }
       }
       setShowVerificationModal(true);
     } catch (error) {
