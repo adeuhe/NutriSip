@@ -10,13 +10,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
 import { ConfirmDialog } from '../components/FeedbackUI';
+import { GradeBadge, NutrientColumns } from '../components/GradeDisplay';
 import {
   getTheme,
+  getGradeBadgeStyle,
   TYPE,
   SPACE,
   RADIUS,
   HAIRLINE,
-  formatDecimalId,
   formatDateId,
 } from '../theme';
 
@@ -31,7 +32,7 @@ export default function HistoryScreen({
   const t = getTheme(isDarkMode);
   const [selectedFilter, setSelectedFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'lowestScore'
+  const [sortBy, setSortBy] = useState('newest');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const safeHistory = useMemo(() => (Array.isArray(history) ? history : []), [history]);
@@ -58,57 +59,56 @@ export default function HistoryScreen({
   };
 
   const renderItem = ({ item }) => {
-    const gradeColor = t.grade[item.overallGrade] || t.muted;
-    const sugarWarn = item.sugarLevel === 'C' || item.sugarLevel === 'D';
-    const sodiumWarn = item.sodiumLevel === 'C' || item.sodiumLevel === 'D';
-    const fatWarn = item.fatLevel === 'C' || item.fatLevel === 'D';
+    const badge = getGradeBadgeStyle(item.overallGrade);
+    const pillBg = isDarkMode ? badge.tintDark : badge.tintLight;
+    const pillText = t.gradeText[item.overallGrade] || t.text;
 
     return (
-      <View style={[styles.row, { borderBottomColor: t.border }]}>
-        <View style={[styles.gradeBadge, { borderColor: gradeColor }]}>
-          <Text style={[TYPE.subMedium, { color: gradeColor, fontWeight: '600' }]}>
-            {item.overallGrade}
-          </Text>
-        </View>
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+        <View style={styles.cardTop}>
+          <GradeBadge grade={item.overallGrade} size={36} fontSize={18} />
 
-        <View style={styles.rowCenter}>
-          <Text style={[TYPE.bodyMedium, { color: t.text }]} numberOfLines={2}>
-            {item.productName}
-          </Text>
-          <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
-            {formatDateId(item.timestamp)} ({item.servingSize || 100} ml)
-          </Text>
+          <View style={styles.centerInfo}>
+            <Text style={[TYPE.bodyMedium, { color: t.text }]} numberOfLines={2}>
+              {item.productName}
+            </Text>
+            <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+              {formatDateId(item.timestamp)}
+            </Text>
+          </View>
 
-          <View style={styles.nutrientLine}>
-            <Text style={[TYPE.caption, { color: sugarWarn ? t.grade[item.sugarLevel] : t.muted }]}>
-              Gula {formatDecimalId(item.sugar, 1)} g ({item.sugarLevel})
-            </Text>
-            <Text style={[TYPE.caption, { color: sodiumWarn ? t.grade[item.sodiumLevel] : t.muted }]}>
-              Natrium {formatDecimalId(item.sodium, 0)} mg ({item.sodiumLevel})
-            </Text>
-            <Text style={[TYPE.caption, { color: fatWarn ? t.grade[item.fatLevel] : t.muted }]}>
-              Lemak {formatDecimalId(item.fat, 1)} g ({item.fatLevel})
-            </Text>
+          <View style={styles.rightCol}>
+            <View style={[styles.scorePill, { backgroundColor: pillBg }]}>
+              <Text style={[TYPE.captionMedium, { color: pillText, fontWeight: '600' }]}>
+                {item.score}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.deleteBtn}
+              onPress={() => {
+                if (onDeleteItemWithUndo) {
+                  onDeleteItemWithUndo(item);
+                } else {
+                  storageService.deleteScanItem(item.id).then(onHistoryUpdated);
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Hapus ${item.productName}`}
+            >
+              <Ionicons name="trash-outline" size={18} color={t.muted} />
+            </TouchableOpacity>
           </View>
         </View>
 
-        <View style={styles.rowRight}>
-          <Text style={[TYPE.subMedium, { color: t.text }]}>{item.score}</Text>
-          <TouchableOpacity
-            style={styles.deleteBtn}
-            onPress={() => {
-              if (onDeleteItemWithUndo) {
-                onDeleteItemWithUndo(item);
-              } else {
-                storageService.deleteScanItem(item.id).then(onHistoryUpdated);
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Hapus ${item.productName}`}
-          >
-            <Ionicons name="trash-outline" size={18} color={t.muted} />
-          </TouchableOpacity>
-        </View>
+        <NutrientColumns
+          sugar={item.sugar}
+          sodium={item.sodium}
+          fat={item.fat}
+          sugarLevel={item.sugarLevel}
+          sodiumLevel={item.sodiumLevel}
+          fatLevel={item.fatLevel}
+          isDarkMode={isDarkMode}
+        />
       </View>
     );
   };
@@ -119,7 +119,7 @@ export default function HistoryScreen({
         <Text style={[TYPE.h1, { color: t.text }]}>Riwayat</Text>
         <View style={styles.subRow}>
           <Text style={[TYPE.caption, { color: t.muted }]}>
-            {filteredHistory.length} produk (per 100 ml)
+            {filteredHistory.length} produk · Nilai per 100 ml
           </Text>
           {safeHistory.length > 0 ? (
             <TouchableOpacity
@@ -134,7 +134,6 @@ export default function HistoryScreen({
         </View>
       </View>
 
-      {/* Search & Sort */}
       {safeHistory.length > 3 ? (
         <View style={styles.searchRow}>
           <TextInput
@@ -149,7 +148,7 @@ export default function HistoryScreen({
             accessibilityLabel="Cari nama minuman"
           />
           <TouchableOpacity
-            style={[styles.sortBtn, { borderColor: t.border }]}
+            style={[styles.sortBtn, { backgroundColor: t.surface, borderColor: t.border }]}
             onPress={() => setSortBy(prev => (prev === 'newest' ? 'lowestScore' : 'newest'))}
             accessibilityRole="button"
             accessibilityLabel="Ubah urutan riwayat"
@@ -161,16 +160,19 @@ export default function HistoryScreen({
         </View>
       ) : null}
 
-      {/* Text Filter Tabs */}
-      <View style={[styles.filterRow, { borderBottomColor: t.border }]}>
+      {/* Filter Pills */}
+      <View style={styles.filterRow}>
         {['ALL', 'A', 'B', 'C', 'D'].map(grade => {
           const active = selectedFilter === grade;
           return (
             <TouchableOpacity
               key={grade}
               style={[
-                styles.filterTab,
-                active && { borderBottomWidth: 2, borderBottomColor: t.text },
+                styles.filterPill,
+                {
+                  backgroundColor: active ? t.brand : t.surface,
+                  borderColor: active ? t.brand : t.border,
+                },
               ]}
               onPress={() => setSelectedFilter(grade)}
               accessibilityRole="tab"
@@ -178,8 +180,8 @@ export default function HistoryScreen({
             >
               <Text
                 style={[
-                  TYPE.subMedium,
-                  { color: active ? t.text : t.muted },
+                  TYPE.captionMedium,
+                  { color: active ? t.onBrand : t.muted },
                 ]}
               >
                 {grade === 'ALL' ? 'Semua' : `Grade ${grade}`}
@@ -196,19 +198,19 @@ export default function HistoryScreen({
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View style={styles.emptyBox}>
+          <View style={[styles.emptyBox, { backgroundColor: t.surface, borderColor: t.border }]}>
             <Text style={[TYPE.bodyMedium, { color: t.text }]}>Belum ada riwayat</Text>
             <Text style={[TYPE.sub, { color: t.muted, textAlign: 'center', marginTop: SPACE.xs }]}>
               Pindai label minuman kemasan untuk menyimpan dan memantau gizinya di sini.
             </Text>
             {onNavigateToScan ? (
               <TouchableOpacity
-                style={[styles.emptyBtn, { borderColor: t.border }]}
+                style={[styles.emptyBtn, { backgroundColor: t.brand }]}
                 onPress={onNavigateToScan}
                 accessibilityRole="button"
                 accessibilityLabel="Mulai pindai minuman"
               >
-                <Text style={[TYPE.subMedium, { color: t.text }]}>Pindai minuman</Text>
+                <Text style={[TYPE.subMedium, { color: t.onBrand }]}>Pindai minuman</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -274,55 +276,58 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: SPACE.screen,
-    borderBottomWidth: HAIRLINE,
-    gap: SPACE.lg,
+    gap: SPACE.sm,
+    marginBottom: SPACE.md,
   },
-  filterTab: {
-    minHeight: 40,
+  filterPill: {
+    minHeight: 34,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.control,
+    borderWidth: HAIRLINE,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   listContent: {
     paddingHorizontal: SPACE.screen,
     paddingBottom: 32,
   },
-  row: {
+  card: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    padding: SPACE.md,
+    marginBottom: SPACE.md,
+  },
+  cardTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingVertical: SPACE.md,
-    borderBottomWidth: HAIRLINE,
     gap: SPACE.md,
   },
-  gradeBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: RADIUS.control,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  rowCenter: {
+  centerInfo: {
     flex: 1,
+    minWidth: 0,
   },
-  nutrientLine: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACE.md,
-    marginTop: SPACE.xs,
-  },
-  rowRight: {
+  rightCol: {
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
     gap: SPACE.xs,
+  },
+  scorePill: {
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: 3,
+    borderRadius: RADIUS.control,
+    minWidth: 34,
+    alignItems: 'center',
   },
   deleteBtn: {
     width: 44,
-    height: 44,
+    height: 36,
     alignItems: 'flex-end',
     justifyContent: 'center',
   },
   emptyBox: {
-    paddingVertical: 48,
+    marginTop: SPACE.md,
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    paddingVertical: 36,
     paddingHorizontal: SPACE.screen,
     alignItems: 'center',
   },
@@ -331,7 +336,6 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: SPACE.lg,
     borderRadius: RADIUS.control,
-    borderWidth: HAIRLINE,
     justifyContent: 'center',
     alignItems: 'center',
   },

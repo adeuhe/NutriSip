@@ -33,6 +33,7 @@ export default function VerificationModal({
   const [fat, setFat] = useState(String(initialData?.fat ?? 0));
   const [prevSyncKey, setPrevSyncKey] = useState(null);
   const [errors, setErrors] = useState({});
+  const [focusedField, setFocusedField] = useState(null);
 
   const syncKey = visible ? JSON.stringify(initialData || {}) : null;
   if (visible && syncKey !== prevSyncKey) {
@@ -111,7 +112,7 @@ export default function VerificationModal({
       >
         <Pressable style={[styles.overlay, { backgroundColor: t.overlay }]} onPress={onClose}>
           <Pressable
-            style={[styles.sheet, { backgroundColor: t.bg, borderColor: t.border }]}
+            style={[styles.sheet, { backgroundColor: t.surface, borderColor: t.border }]}
             onPress={e => e.stopPropagation()}
           >
             <View style={styles.topRow}>
@@ -159,9 +160,18 @@ export default function VerificationModal({
                   Nama minuman
                 </Text>
                 <TextInput
-                  style={[styles.input, { color: t.text, backgroundColor: t.surface, borderColor: t.border }]}
+                  style={[
+                    styles.input,
+                    {
+                      color: t.text,
+                      backgroundColor: t.bg,
+                      borderColor: focusedField === 'name' ? t.brand : t.border,
+                    },
+                  ]}
                   value={productName}
                   onChangeText={setProductName}
+                  onFocus={() => setFocusedField('name')}
+                  onBlur={() => setFocusedField(null)}
                   placeholder="Contoh: Teh melati botol"
                   placeholderTextColor={t.muted}
                   returnKeyType="next"
@@ -179,17 +189,23 @@ export default function VerificationModal({
                       styles.input,
                       {
                         color: t.text,
-                        backgroundColor: t.surface,
+                        backgroundColor: t.bg,
                         borderColor: errors.servingSize
                           ? t.danger
-                          : suspiciousServing
-                            ? t.grade.C
-                            : t.border,
+                          : focusedField === 'serving'
+                            ? t.brand
+                            : suspiciousServing
+                              ? t.gradeText.C
+                              : t.border,
                       },
                     ]}
                     value={servingSize}
                     onChangeText={setServingSize}
-                    onBlur={validateAll}
+                    onFocus={() => setFocusedField('serving')}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      validateAll();
+                    }}
                     keyboardType="numeric"
                     placeholder="250"
                     placeholderTextColor={t.muted}
@@ -207,13 +223,21 @@ export default function VerificationModal({
                       styles.input,
                       {
                         color: t.text,
-                        backgroundColor: t.surface,
-                        borderColor: errors.packageSize ? t.danger : t.border,
+                        backgroundColor: t.bg,
+                        borderColor: errors.packageSize
+                          ? t.danger
+                          : focusedField === 'package'
+                            ? t.brand
+                            : t.border,
                       },
                     ]}
                     value={packageSize}
                     onChangeText={setPackageSize}
-                    onBlur={validateAll}
+                    onFocus={() => setFocusedField('package')}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      validateAll();
+                    }}
                     keyboardType="numeric"
                     placeholder="250"
                     placeholderTextColor={t.muted}
@@ -228,7 +252,7 @@ export default function VerificationModal({
                   {errors.servingSize}
                 </Text>
               ) : suspiciousServing ? (
-                <Text style={[TYPE.caption, { color: t.grade.C, marginBottom: SPACE.sm }]}>
+                <Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
                   Nilai di bawah 50 ml tampak kecil. Untuk minuman serbuk, isi volume air seduhan (mis. 150 ml), bukan berat bubuk.
                 </Text>
               ) : null}
@@ -251,17 +275,23 @@ export default function VerificationModal({
                       styles.numInput,
                       {
                         color: t.text,
-                        backgroundColor: t.surface,
+                        backgroundColor: t.bg,
                         borderColor: errors.sugar
                           ? t.danger
-                          : suspiciousSugar
-                            ? t.grade.C
-                            : t.border,
+                          : focusedField === 'sugar'
+                            ? t.brand
+                            : suspiciousSugar
+                              ? t.gradeText.C
+                              : t.border,
                       },
                     ]}
                     value={sugar}
                     onChangeText={setSugar}
-                    onBlur={validateAll}
+                    onFocus={() => setFocusedField('sugar')}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      validateAll();
+                    }}
                     keyboardType="numeric"
                     placeholder="0"
                     placeholderTextColor={t.muted}
@@ -273,7 +303,7 @@ export default function VerificationModal({
                     {errors.sugar}
                   </Text>
                 ) : suspiciousSugar ? (
-                  <Text style={[TYPE.caption, { color: t.grade.C, marginTop: SPACE.xs }]}>
+                  <Text style={[TYPE.caption, { color: t.gradeText.C, marginTop: SPACE.xs }]}>
                     Angka gula tampak sangat tinggi, pastikan sesuai tabel kemasan.
                   </Text>
                 ) : null}
@@ -288,13 +318,21 @@ export default function VerificationModal({
                       styles.numInput,
                       {
                         color: t.text,
-                        backgroundColor: t.surface,
-                        borderColor: errors.sodium ? t.danger : t.border,
+                        backgroundColor: t.bg,
+                        borderColor: errors.sodium
+                          ? t.danger
+                          : focusedField === 'sodium'
+                            ? t.brand
+                            : t.border,
                       },
                     ]}
                     value={sodium}
                     onChangeText={setSodium}
-                    onBlur={validateAll}
+                    onFocus={() => setFocusedField('sodium')}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      validateAll();
+                    }}
                     keyboardType="numeric"
                     placeholder="0"
                     placeholderTextColor={t.muted}
@@ -317,13 +355,21 @@ export default function VerificationModal({
                       styles.numInput,
                       {
                         color: t.text,
-                        backgroundColor: t.surface,
-                        borderColor: errors.fat ? t.danger : t.border,
+                        backgroundColor: t.bg,
+                        borderColor: errors.fat
+                          ? t.danger
+                          : focusedField === 'fat'
+                            ? t.brand
+                            : t.border,
                       },
                     ]}
                     value={fat}
                     onChangeText={setFat}
-                    onBlur={validateAll}
+                    onFocus={() => setFocusedField('fat')}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      validateAll();
+                    }}
                     keyboardType="numeric"
                     placeholder="0"
                     placeholderTextColor={t.muted}
@@ -348,13 +394,13 @@ export default function VerificationModal({
                 <Text style={[TYPE.subMedium, { color: t.text }]}>Batal</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.primaryBtn, { backgroundColor: t.text }]}
+                style={[styles.primaryBtn, { backgroundColor: t.brand }]}
                 onPress={handleCalculate}
-                activeOpacity={0.8}
+                activeOpacity={0.85}
                 accessibilityRole="button"
                 accessibilityLabel="Hitung grade"
               >
-                <Text style={[TYPE.subMedium, { color: t.bg }]}>Hitung grade</Text>
+                <Text style={[TYPE.subSemi, { color: t.onBrand }]}>Hitung grade</Text>
               </TouchableOpacity>
             </View>
           </Pressable>

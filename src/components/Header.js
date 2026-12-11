@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { getTheme, TYPE, SPACE, HAIRLINE } from '../theme';
 
 export default function Header({ userProfile, onOpenProfile, isDarkMode, onToggleDarkMode }) {
@@ -9,10 +9,13 @@ export default function Header({ userProfile, onOpenProfile, isDarkMode, onToggl
   const shortName = rawName.split(/\s+/)[0] || rawName;
 
   return (
-    <View style={[styles.container, { backgroundColor: t.bg, borderBottomColor: t.border }]}>
-      <Text style={[TYPE.h2, { color: t.text }]} numberOfLines={1}>
-        NutriSip
-      </Text>
+    <View style={[styles.container, { backgroundColor: t.surface, borderBottomColor: t.border }]}>
+      <View style={styles.brandRow}>
+        <MaterialCommunityIcons name="cup-water" size={20} color={t.brand} />
+        <Text style={[TYPE.h2, { color: t.text }]} numberOfLines={1}>
+          NutriSip
+        </Text>
+      </View>
 
       <View style={styles.actions}>
         <TouchableOpacity
@@ -68,15 +71,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.screen,
     borderBottomWidth: HAIRLINE,
   },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+  },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACE.xs,
+    gap: 2,
     flexShrink: 1,
   },
   userBtn: {
     minHeight: 44,
-    maxWidth: 110,
+    maxWidth: 100,
     justifyContent: 'center',
     paddingHorizontal: SPACE.sm,
   },

@@ -9,9 +9,6 @@ import {
 } from 'react-native';
 import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
-/**
- * Dialog konfirmasi lintas platform (bekerja di Android, iOS, dan Expo Web).
- */
 export function ConfirmDialog({
   visible,
   title,
@@ -30,7 +27,7 @@ export function ConfirmDialog({
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <Pressable style={[styles.overlay, { backgroundColor: t.overlay }]} onPress={onCancel}>
         <Pressable
-          style={[styles.dialog, { backgroundColor: t.bg, borderColor: t.border }]}
+          style={[styles.dialog, { backgroundColor: t.surface, borderColor: t.border }]}
           onPress={e => e.stopPropagation()}
         >
           <Text style={[TYPE.h2, { color: t.text, marginBottom: SPACE.sm }]}>{title}</Text>
@@ -51,13 +48,13 @@ export function ConfirmDialog({
             <TouchableOpacity
               style={[
                 styles.btn,
-                { backgroundColor: destructive ? t.danger : t.text },
+                { backgroundColor: destructive ? t.danger : t.brand },
               ]}
               onPress={onConfirm}
               accessibilityRole="button"
               accessibilityLabel={confirmLabel}
             >
-              <Text style={[TYPE.subMedium, { color: destructive ? '#FFFFFF' : t.bg }]}>
+              <Text style={[TYPE.subMedium, { color: destructive ? '#FFFFFF' : t.onBrand }]}>
                 {confirmLabel}
               </Text>
             </TouchableOpacity>
@@ -68,9 +65,6 @@ export function ConfirmDialog({
   );
 }
 
-/**
- * Toast ringan di atas bottom tab dengan tombol aksi opsional (mis. "Urungkan").
- */
 export function ToastBar({
   visible,
   message,
@@ -88,7 +82,7 @@ export function ToastBar({
       accessibilityLiveRegion="polite"
     >
       <View style={[styles.toast, { backgroundColor: t.text, borderColor: t.border }]}>
-        <Text style={[TYPE.sub, { color: t.bg, flex: 1 }]} numberOfLines={2}>
+        <Text style={[TYPE.sub, { color: t.surface, flex: 1 }]} numberOfLines={2}>
           {message}
         </Text>
         {actionLabel && onAction ? (
@@ -98,7 +92,9 @@ export function ToastBar({
             accessibilityRole="button"
             accessibilityLabel={actionLabel}
           >
-            <Text style={[TYPE.subMedium, { color: t.grade.B }]}>{actionLabel}</Text>
+            <Text style={[TYPE.subSemi, { color: isDarkMode ? '#1F7A45' : '#8BC34A' }]}>
+              {actionLabel}
+            </Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -139,7 +135,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: SPACE.screen,
     right: SPACE.screen,
-    bottom: 76,
+    bottom: 72,
     zIndex: 50,
   },
   toast: {

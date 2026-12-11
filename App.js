@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from './src/services/storage';
-import { getTheme, TYPE, SPACE, HAIRLINE } from './src/theme';
+import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from './src/theme';
 import { ToastBar } from './src/components/FeedbackUI';
 
 // Screens & Components
@@ -30,7 +30,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('scan');
   const [isDarkMode, setIsDarkMode] = useState(false);
 
-  // Global Toast state (supports Undo)
   const [toast, setToast] = useState({ visible: false, message: '', actionLabel: null, onAction: null });
   const toastTimerRef = useRef(null);
 
@@ -78,7 +77,6 @@ export default function App() {
     };
   }, []);
 
-  // Android hardware back button: kembali ke tab Pindai sebelum keluar aplikasi
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -126,7 +124,7 @@ export default function App() {
   const wrapShell = content => {
     if (Platform.OS !== 'web') return content;
     return (
-      <View style={[styles.webBackdrop, { backgroundColor: t.surface }]}>
+      <View style={[styles.webBackdrop, { backgroundColor: t.surfaceMuted }]}>
         <View style={[styles.webShell, { backgroundColor: t.bg, borderColor: t.border }]}>
           {content}
         </View>
@@ -137,7 +135,7 @@ export default function App() {
   if (loading) {
     return wrapShell(
       <View style={[styles.loadingContainer, { backgroundColor: t.bg }]}>
-        <ActivityIndicator size="large" color={t.text} />
+        <ActivityIndicator size="large" color={t.brand} />
         <Text style={[TYPE.sub, { color: t.muted }]}>Memuat data...</Text>
       </View>
     );
@@ -219,7 +217,7 @@ export default function App() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: t.bg }]}>
       <StatusBar
         barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={t.bg}
+        backgroundColor={t.surface}
       />
 
       <Header
@@ -239,58 +237,64 @@ export default function App() {
         isDarkMode={isDarkMode}
       />
 
-      {/* Bottom Tab Bar */}
-      <View style={[styles.bottomNav, { backgroundColor: t.bg, borderTopColor: t.border }]}>
-        <View style={styles.navSideGroup}>
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => setActiveTab('home')}
-            activeOpacity={0.7}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'home' }}
-            accessibilityLabel="Beranda"
+      {/* 4-column Bottom Tab Bar */}
+      <View style={[styles.bottomNav, { backgroundColor: t.surface, borderTopColor: t.border }]}>
+        <TouchableOpacity
+          style={styles.navItem}
+          onPress={() => setActiveTab('home')}
+          activeOpacity={0.7}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'home' }}
+          accessibilityLabel="Beranda"
+        >
+          <Ionicons
+            name={activeTab === 'home' ? 'home' : 'home-outline'}
+            size={22}
+            color={activeTab === 'home' ? t.brand : t.muted}
+          />
+          <Text
+            style={[
+              TYPE.small,
+              {
+                color: activeTab === 'home' ? t.brand : t.muted,
+                fontWeight: activeTab === 'home' ? '600' : '400',
+                marginTop: 2,
+              },
+            ]}
           >
-            <Ionicons
-              name={activeTab === 'home' ? 'home' : 'home-outline'}
-              size={22}
-              color={activeTab === 'home' ? t.text : t.muted}
-            />
-            <Text
-              style={[
-                TYPE.small,
-                { color: activeTab === 'home' ? t.text : t.muted, fontWeight: activeTab === 'home' ? '600' : '400', marginTop: 2 },
-              ]}
-            >
-              Beranda
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => setActiveTab('history')}
-            activeOpacity={0.7}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'history' }}
-            accessibilityLabel="Riwayat"
-          >
-            <Ionicons
-              name={activeTab === 'history' ? 'time' : 'time-outline'}
-              size={22}
-              color={activeTab === 'history' ? t.text : t.muted}
-            />
-            <Text
-              style={[
-                TYPE.small,
-                { color: activeTab === 'history' ? t.text : t.muted, fontWeight: activeTab === 'history' ? '600' : '400', marginTop: 2 },
-              ]}
-            >
-              Riwayat
-            </Text>
-          </TouchableOpacity>
-        </View>
+            Beranda
+          </Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.scanCenterBtn}
+          style={styles.navItem}
+          onPress={() => setActiveTab('history')}
+          activeOpacity={0.7}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'history' }}
+          accessibilityLabel="Riwayat"
+        >
+          <Ionicons
+            name={activeTab === 'history' ? 'time' : 'time-outline'}
+            size={22}
+            color={activeTab === 'history' ? t.brand : t.muted}
+          />
+          <Text
+            style={[
+              TYPE.small,
+              {
+                color: activeTab === 'history' ? t.brand : t.muted,
+                fontWeight: activeTab === 'history' ? '600' : '400',
+                marginTop: 2,
+              },
+            ]}
+          >
+            Riwayat
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.navItem}
           onPress={() => setActiveTab('scan')}
           activeOpacity={0.8}
           accessibilityRole="tab"
@@ -299,46 +303,42 @@ export default function App() {
         >
           <View
             style={[
-              styles.scanCircle,
+              styles.scanPill,
               {
-                backgroundColor: activeTab === 'scan' ? t.text : t.surface,
-                borderColor: t.border,
-                borderWidth: activeTab === 'scan' ? 0 : HAIRLINE,
+                backgroundColor: t.brand,
               },
             ]}
           >
-            <Ionicons
-              name="camera-outline"
-              size={22}
-              color={activeTab === 'scan' ? t.bg : t.text}
-            />
+            <Ionicons name="camera-outline" size={22} color={t.onBrand} />
           </View>
         </TouchableOpacity>
 
-        <View style={styles.navSideGroup}>
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => setActiveTab('profile')}
-            activeOpacity={0.7}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'profile' }}
-            accessibilityLabel="Profil"
+        <TouchableOpacity
+          style={styles.navItem}
+          onPress={() => setActiveTab('profile')}
+          activeOpacity={0.7}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'profile' }}
+          accessibilityLabel="Profil"
+        >
+          <Ionicons
+            name={activeTab === 'profile' ? 'person' : 'person-outline'}
+            size={22}
+            color={activeTab === 'profile' ? t.brand : t.muted}
+          />
+          <Text
+            style={[
+              TYPE.small,
+              {
+                color: activeTab === 'profile' ? t.brand : t.muted,
+                fontWeight: activeTab === 'profile' ? '600' : '400',
+                marginTop: 2,
+              },
+            ]}
           >
-            <Ionicons
-              name={activeTab === 'profile' ? 'person' : 'person-outline'}
-              size={22}
-              color={activeTab === 'profile' ? t.text : t.muted}
-            />
-            <Text
-              style={[
-                TYPE.small,
-                { color: activeTab === 'profile' ? t.text : t.muted, fontWeight: activeTab === 'profile' ? '600' : '400', marginTop: 2 },
-              ]}
-            >
-              Profil
-            </Text>
-          </TouchableOpacity>
-        </View>
+            Profil
+          </Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
@@ -373,15 +373,8 @@ const styles = StyleSheet.create({
     height: 60,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     borderTopWidth: HAIRLINE,
-    paddingHorizontal: SPACE.sm,
-  },
-  navSideGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: '100%',
+    paddingHorizontal: SPACE.xs,
   },
   navItem: {
     flex: 1,
@@ -390,16 +383,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scanCenterBtn: {
-    width: 60,
-    height: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+  scanPill: {
+    width: 44,
+    height: 36,
+    borderRadius: RADIUS.control,
     alignItems: 'center',
     justifyContent: 'center',
   },

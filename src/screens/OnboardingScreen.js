@@ -220,8 +220,8 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
                     style={[
                       styles.segmentBtn,
                       {
-                        borderColor: active ? t.text : t.border,
-                        backgroundColor: active ? t.text : t.bg,
+                        borderColor: active ? t.brand : t.border,
+                        backgroundColor: active ? t.brand : t.surface,
                       },
                     ]}
                     onPress={() => setGender(g)}
@@ -231,7 +231,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
                     <Text
                       style={[
                         TYPE.subMedium,
-                        { color: active ? t.bg : t.text },
+                        { color: active ? t.onBrand : t.text },
                       ]}
                     >
                       {g}
@@ -263,11 +263,11 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
                     <View
                       style={[
                         styles.radioOuter,
-                        { borderColor: selected ? t.text : t.muted },
+                        { borderColor: selected ? t.brand : t.muted },
                       ]}
                     >
                       {selected ? (
-                        <View style={[styles.radioInner, { backgroundColor: t.text }]} />
+                        <View style={[styles.radioInner, { backgroundColor: t.brand }]} />
                       ) : null}
                     </View>
                     <View style={styles.flex}>
@@ -325,14 +325,14 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
           ) : null}
 
           <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: t.text, opacity: loading ? 0.6 : 1 }]}
+            style={[styles.primaryBtn, { backgroundColor: t.brand, opacity: loading ? 0.6 : 1 }]}
             onPress={handleSubmit}
             disabled={loading}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel="Simpan profil"
           >
-            <Text style={[TYPE.bodyMedium, { color: t.bg }]}>
+            <Text style={[TYPE.bodyMedium, { color: t.onBrand, fontWeight: '600' }]}>
               {loading ? 'Menyimpan...' : 'Simpan profil'}
             </Text>
           </TouchableOpacity>

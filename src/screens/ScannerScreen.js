@@ -364,12 +364,12 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       </Text>
 
       {/* Minimal Viewfinder Frame */}
-      <View style={[styles.viewfinder, { borderColor: t.border }]}>
+      <View style={[styles.viewfinder, { borderColor: t.border, backgroundColor: t.surfaceMuted }]}>
         {selectedImage ? (
           <Image source={{ uri: selectedImage }} style={styles.previewImg} resizeMode="cover" />
         ) : (
-          <View style={styles.placeholder}>
-            <View style={[styles.thinFrame, { borderColor: 'rgba(255,255,255,0.65)' }]} />
+          <View style={[styles.placeholder, { backgroundColor: '#17201B' }]}>
+            <View style={[styles.thinFrame, { borderColor: 'rgba(255,255,255,0.6)' }]} />
             <Text style={[TYPE.sub, { color: '#FFFFFF', textAlign: 'center', paddingHorizontal: SPACE.xl }]}>
               Luruskan tabel Informasi Nilai Gizi di dalam bingkai
             </Text>
@@ -396,24 +396,24 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       {/* Uniform Action Buttons */}
       <View style={styles.btnRow}>
         <TouchableOpacity
-          style={[styles.secondaryBtn, { borderColor: t.border }]}
+          style={[styles.secondaryBtn, { backgroundColor: t.surface, borderColor: t.border }]}
           onPress={handleTakePhoto}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Ambil foto"
         >
-          <Ionicons name="camera-outline" size={18} color={t.text} />
+          <Ionicons name="camera-outline" size={18} color={t.brand} />
           <Text style={[TYPE.subMedium, { color: t.text }]}>Ambil foto</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.secondaryBtn, { borderColor: t.border }]}
+          style={[styles.secondaryBtn, { backgroundColor: t.surface, borderColor: t.border }]}
           onPress={handlePickFromGallery}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Pilih dari galeri"
         >
-          <Ionicons name="images-outline" size={18} color={t.text} />
+          <Ionicons name="images-outline" size={18} color={t.brand} />
           <Text style={[TYPE.subMedium, { color: t.text }]}>Pilih dari galeri</Text>
         </TouchableOpacity>
       </View>
@@ -421,7 +421,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       {/* Primary Action */}
       {analyzing ? (
         <View style={[styles.loadingRow, { borderColor: t.border, backgroundColor: t.surface }]}>
-          <ActivityIndicator size="small" color={t.text} />
+          <ActivityIndicator size="small" color={t.brand} />
           <Text style={[TYPE.sub, { color: t.text, flex: 1 }]}>Membaca tabel gizi...</Text>
           <TouchableOpacity
             onPress={() => {
@@ -436,27 +436,33 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
         </View>
       ) : (
         <TouchableOpacity
-          style={[styles.primaryBtn, { backgroundColor: t.text }]}
+          style={[styles.primaryBtn, { backgroundColor: t.brand }]}
           onPress={handleStartAnalysis}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel={selectedImage ? 'Analisis label foto' : 'Isi angka manual'}
         >
-          <Text style={[TYPE.bodyMedium, { color: t.bg }]}>
+          <Text style={[TYPE.bodyMedium, { color: t.onBrand, fontWeight: '600' }]}>
             {selectedImage ? 'Analisis label' : 'Isi angka manual'}
           </Text>
         </TouchableOpacity>
       )}
 
-      {/* Samples as clean text list */}
-      <View style={[styles.samplesBlock, { borderTopColor: t.border }]}>
-        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.sm }]}>
+      {/* Samples Card */}
+      <View style={[styles.samplesCard, { backgroundColor: t.surface, borderColor: t.border }]}>
+        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
           Sampel cepat
         </Text>
         {PRESET_BEVERAGE_SAMPLES.map((sample, idx) => (
           <TouchableOpacity
             key={sample.id || idx}
-            style={[styles.sampleRow, { borderBottomColor: t.border }]}
+            style={[
+              styles.sampleRow,
+              {
+                borderBottomColor: t.border,
+                borderBottomWidth: idx === PRESET_BEVERAGE_SAMPLES.length - 1 ? 0 : HAIRLINE,
+              },
+            ]}
             onPress={() => handleSelectPreset(sample)}
             activeOpacity={0.7}
             accessibilityRole="button"
@@ -465,7 +471,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
             <Text style={[TYPE.sub, { color: t.text, flex: 1 }]} numberOfLines={1}>
               {sample.name}
             </Text>
-            <Text style={[TYPE.caption, { color: t.muted }]}>{sample.category}</Text>
+            <Text style={[TYPE.caption, { color: t.brand }]}>{sample.category}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -523,9 +529,8 @@ const styles = StyleSheet.create({
   },
   viewfinder: {
     height: 196,
-    borderRadius: RADIUS.control,
+    borderRadius: RADIUS.card,
     borderWidth: HAIRLINE,
-    backgroundColor: '#121212',
     overflow: 'hidden',
     marginBottom: SPACE.md,
   },
@@ -585,16 +590,18 @@ const styles = StyleSheet.create({
     gap: SPACE.md,
     marginBottom: SPACE.xl,
   },
-  samplesBlock: {
-    borderTopWidth: HAIRLINE,
-    paddingTop: SPACE.lg,
+  samplesCard: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.xs,
   },
   sampleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 44,
-    borderBottomWidth: HAIRLINE,
     gap: SPACE.md,
   },
 });

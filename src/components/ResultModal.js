@@ -8,7 +8,17 @@ import {
   ScrollView,
   Pressable,
 } from 'react-native';
-import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE, formatDecimalId } from '../theme';
+import { Ionicons } from '@expo/vector-icons';
+import { GradeBadge, NutrientColumns } from './GradeDisplay';
+import {
+  getTheme,
+  getGradeBadgeStyle,
+  TYPE,
+  SPACE,
+  RADIUS,
+  HAIRLINE,
+  formatDecimalId,
+} from '../theme';
 
 const GRADE_DESC = {
   A: 'Sangat rendah gula, natrium, dan lemak.',
@@ -44,13 +54,15 @@ export default function ResultModal({
     personalizedAlerts = [],
   } = result;
 
-  const gradeColor = t.grade[overallGrade] || t.text;
+  const badge = getGradeBadgeStyle(overallGrade);
+  const pillBg = isDarkMode ? badge.tintDark : badge.tintLight;
+  const pillText = t.gradeText[overallGrade] || t.text;
 
   return (
     <Modal visible={visible} animationType="none" transparent onRequestClose={onCloseOnly}>
       <Pressable style={[styles.overlay, { backgroundColor: t.overlay }]} onPress={onCloseOnly}>
         <Pressable
-          style={[styles.sheet, { backgroundColor: t.bg, borderColor: t.border }]}
+          style={[styles.sheet, { backgroundColor: t.surface, borderColor: t.border }]}
           onPress={e => e.stopPropagation()}
         >
           <View style={styles.topRow}>
@@ -72,46 +84,76 @@ export default function ResultModal({
               {productName || 'Minuman kemasan'}
             </Text>
             <Text style={[TYPE.caption, { color: t.muted, marginTop: 2, marginBottom: SPACE.lg }]}>
-              Penilaian berdasarkan takaran standar per 100 ml
+              Nilai gizi per 100 ml
             </Text>
 
-            {/* Grade & Score Hero */}
-            <View style={[styles.heroRow, { borderColor: t.border }]}>
-              <View style={[styles.gradeBox, { borderColor: gradeColor }]}>
-                <Text style={[styles.gradeLetter, { color: gradeColor }]}>{overallGrade}</Text>
-              </View>
+            {/* Hero Card */}
+            <View style={[styles.heroCard, { backgroundColor: t.bg, borderColor: t.border }]}>
+              <GradeBadge grade={overallGrade} size={64} fontSize={32} />
               <View style={styles.flex}>
-                <Text style={[TYPE.h2, { color: t.text }]}>Skor {score} / 100</Text>
-                <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                <View style={styles.scoreLine}>
+                  <Text style={[TYPE.h2, { color: t.text }]}>Skor {score} / 100</Text>
+                  <View style={[styles.gradePill, { backgroundColor: pillBg }]}>
+                    <Text style={[TYPE.small, { color: pillText, fontWeight: '600' }]}>
+                      Grade {overallGrade}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.xs }]}>
                   {GRADE_DESC[overallGrade] || result.summary}
                 </Text>
               </View>
             </View>
 
-            {/* Personalized Alerts (most prominent for Diabetes/Hipertensi) */}
+            {/* Personalized Alerts */}
             {personalizedAlerts.map((alert, idx) => {
-              const barColor = alert.type === 'danger' ? t.danger : t.grade.C;
+              const barColor = alert.type === 'danger' ? badge.bg : t.gradeText.C;
               return (
                 <View
                   key={idx}
                   style={[
-                    styles.alertRow,
-                    { borderLeftColor: barColor, backgroundColor: t.surface },
+                    styles.alertCard,
+                    {
+                      backgroundColor: t.bg,
+                      borderColor: t.border,
+                      borderLeftColor: barColor,
+                    },
                   ]}
                   accessibilityRole="alert"
                 >
-                  <Text style={[TYPE.subMedium, { color: barColor }]}>{alert.title}</Text>
-                  <Text style={[TYPE.caption, { color: t.text, marginTop: 2 }]}>
+                  <View style={styles.alertHeader}>
+                    <Ionicons name="warning-outline" size={18} color={barColor} />
+                    <Text style={[TYPE.subSemi, { color: barColor, flex: 1 }]}>
+                      {alert.title}
+                    </Text>
+                  </View>
+                  <Text style={[TYPE.caption, { color: t.text, marginTop: SPACE.xs }]}>
                     {alert.message}
                   </Text>
                 </View>
               );
             })}
 
+            {/* 3 Nutrients with Level Bars */}
+            <View style={[styles.nutrientsCard, { backgroundColor: t.bg, borderColor: t.border }]}>
+              <Text style={[TYPE.captionMedium, { color: t.muted }]}>
+                Rincian per 100 ml
+              </Text>
+              <NutrientColumns
+                sugar={sugar}
+                sodium={sodium}
+                fat={fat}
+                sugarLevel={sugarLevel}
+                sodiumLevel={sodiumLevel}
+                fatLevel={fatLevel}
+                isDarkMode={isDarkMode}
+              />
+            </View>
+
             {/* Whole Package Sugar vs Daily Limit */}
             {typeof totalPackageSugar === 'number' ? (
-              <View style={[styles.packageRow, { borderColor: t.border }]}>
-                <Text style={[TYPE.subMedium, { color: t.text }]}>
+              <View style={[styles.packageCard, { backgroundColor: t.bg, borderColor: t.border }]}>
+                <Text style={[TYPE.subSemi, { color: t.text }]}>
                   Total gula satu kemasan ({packageSize || 100} ml): {formatDecimalId(totalPackageSugar, 1)} g
                 </Text>
                 <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
@@ -120,50 +162,28 @@ export default function ResultModal({
               </View>
             ) : null}
 
-            {/* 3 Nutrients per 100 ml */}
-            <View style={[styles.table, { borderTopColor: t.border }]}>
-              <View style={[styles.tableRow, { borderBottomColor: t.border }]}>
-                <Text style={[TYPE.subMedium, { color: t.text }]}>Gula total</Text>
-                <Text style={[TYPE.sub, { color: t.grade[sugarLevel] || t.text }]}>
-                  {formatDecimalId(sugar, 1)} g / 100 ml (Level {sugarLevel})
-                </Text>
-              </View>
-              <View style={[styles.tableRow, { borderBottomColor: t.border }]}>
-                <Text style={[TYPE.subMedium, { color: t.text }]}>Natrium</Text>
-                <Text style={[TYPE.sub, { color: t.grade[sodiumLevel] || t.text }]}>
-                  {formatDecimalId(sodium, 0)} mg / 100 ml (Level {sodiumLevel})
-                </Text>
-              </View>
-              <View style={[styles.tableRow, { borderBottomColor: t.border }]}>
-                <Text style={[TYPE.subMedium, { color: t.text }]}>Lemak total</Text>
-                <Text style={[TYPE.sub, { color: t.grade[fatLevel] || t.text }]}>
-                  {formatDecimalId(fat, 1)} g / 100 ml (Level {fatLevel})
-                </Text>
-              </View>
-            </View>
-
             <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.md }]}>
-              Disclaimer: Informasi ini bersifat edukatif, bukan saran atau diagnosis medis. Pembacaan OCR dapat keliru; selalu periksa label fisik kemasan dan konsultasikan ke tenaga kesehatan bila Anda memiliki diabetes atau hipertensi.
+              Disclaimer: Informasi ini bersifat edukatif, bukan saran atau diagnosis medis. Pembacaan OCR dapat keliru; selalu periksa label fisik kemasan dan konsultasikan ke tenaga kesehatan bila memiliki diabetes atau hipertensi.
             </Text>
           </ScrollView>
 
           <View style={styles.footer}>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: t.border }]}
+              style={[styles.secondaryBtn]}
               onPress={onCloseOnly}
               accessibilityRole="button"
               accessibilityLabel="Pindai lagi"
             >
-              <Text style={[TYPE.subMedium, { color: t.text }]}>Pindai lagi</Text>
+              <Text style={[TYPE.subMedium, { color: t.brand }]}>Pindai lagi</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.primaryBtn, { backgroundColor: t.text }]}
+              style={[styles.primaryBtn, { backgroundColor: t.brand }]}
               onPress={onSaveAndClose}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Simpan ke riwayat"
             >
-              <Text style={[TYPE.subMedium, { color: t.bg }]}>Simpan ke riwayat</Text>
+              <Text style={[TYPE.subSemi, { color: t.onBrand }]}>Simpan ke riwayat</Text>
             </TouchableOpacity>
           </View>
         </Pressable>
@@ -204,48 +224,48 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: SPACE.lg,
   },
-  heroRow: {
+  heroCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.lg,
-    paddingVertical: SPACE.md,
-    borderTopWidth: HAIRLINE,
-    borderBottomWidth: HAIRLINE,
+    padding: SPACE.lg,
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
     marginBottom: SPACE.md,
   },
-  gradeBox: {
-    width: 56,
-    height: 56,
-    borderRadius: RADIUS.control,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gradeLetter: {
-    fontSize: 28,
-    fontWeight: '600',
-  },
-  alertRow: {
-    borderLeftWidth: 3,
-    paddingVertical: SPACE.md,
-    paddingHorizontal: SPACE.md,
-    borderRadius: RADIUS.control,
-    marginBottom: SPACE.md,
-  },
-  packageRow: {
-    paddingVertical: SPACE.md,
-    borderBottomWidth: HAIRLINE,
-    marginBottom: SPACE.sm,
-  },
-  table: {
-    borderTopWidth: HAIRLINE,
-  },
-  tableRow: {
+  scoreLine: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: SPACE.md,
-    borderBottomWidth: HAIRLINE,
+    gap: SPACE.sm,
+    flexWrap: 'wrap',
+  },
+  gradePill: {
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: 2,
+    borderRadius: RADIUS.control,
+  },
+  alertCard: {
+    borderWidth: HAIRLINE,
+    borderLeftWidth: 4,
+    padding: SPACE.md,
+    borderRadius: RADIUS.card,
+    marginBottom: SPACE.md,
+  },
+  alertHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+  },
+  nutrientsCard: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    padding: SPACE.md,
+    marginBottom: SPACE.md,
+  },
+  packageCard: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    padding: SPACE.md,
   },
   footer: {
     flexDirection: 'row',
@@ -256,12 +276,11 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 46,
     borderRadius: RADIUS.control,
-    borderWidth: HAIRLINE,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryBtn: {
-    flex: 1.5,
+    flex: 1.6,
     height: 46,
     borderRadius: RADIUS.control,
     alignItems: 'center',

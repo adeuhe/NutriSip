@@ -164,9 +164,9 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     }));
 
     await render(<HistoryScreen history={items} onHistoryUpdated={jest.fn()} />);
-    expect(screen.getByText('200 produk (per 100 ml)')).toBeTruthy();
+    expect(screen.getByText('200 produk · Nilai per 100 ml')).toBeTruthy();
     await fireEvent.press(screen.getByText('Grade D'));
-    expect(screen.getByText('100 produk (per 100 ml)')).toBeTruthy();
+    expect(screen.getByText('100 produk · Nilai per 100 ml')).toBeTruthy();
   });
 
   test('App: memuat tanpa console.error saat mode normal dan toggle tema', async () => {

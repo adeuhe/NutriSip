@@ -116,7 +116,7 @@ export default function ProfileScreen({
           </Text>
         </View>
         <TouchableOpacity
-          style={[styles.outlineBtn, { borderColor: t.border }]}
+          style={[styles.outlineBtn, { backgroundColor: t.surface, borderColor: t.border }]}
           onPress={() => {
             setErrors({});
             setIsEditing(!isEditing);
@@ -124,7 +124,7 @@ export default function ProfileScreen({
           accessibilityRole="button"
           accessibilityLabel={isEditing ? 'Tutup ubah profil' : 'Ubah profil'}
         >
-          <Text style={[TYPE.subMedium, { color: t.text }]}>
+          <Text style={[TYPE.subMedium, { color: t.brand }]}>
             {isEditing ? 'Batal' : 'Ubah'}
           </Text>
         </TouchableOpacity>
@@ -193,8 +193,8 @@ export default function ProfileScreen({
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
                 >
-                  <View style={[styles.radioOuter, { borderColor: selected ? t.text : t.muted }]}>
-                    {selected ? <View style={[styles.radioInner, { backgroundColor: t.text }]} /> : null}
+                  <View style={[styles.radioOuter, { borderColor: selected ? t.brand : t.muted }]}>
+                    {selected ? <View style={[styles.radioInner, { backgroundColor: t.brand }]} /> : null}
                   </View>
                   <Text style={[TYPE.sub, { color: t.text }]}>{label}</Text>
                 </TouchableOpacity>
@@ -227,19 +227,19 @@ export default function ProfileScreen({
           ) : null}
 
           <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: t.text }]}
+            style={[styles.primaryBtn, { backgroundColor: t.brand }]}
             onPress={handleSaveEdit}
             accessibilityRole="button"
             accessibilityLabel="Simpan profil"
           >
-            <Text style={[TYPE.subMedium, { color: t.bg }]}>Simpan profil</Text>
+            <Text style={[TYPE.subSemi, { color: t.onBrand }]}>Simpan profil</Text>
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={[styles.section, { borderTopColor: t.border }]}>
+        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
           <View style={[styles.infoRow, { borderBottomColor: t.border }]}>
             <Text style={[TYPE.sub, { color: t.muted }]}>Kondisi pantauan</Text>
-            <Text style={[TYPE.subMedium, { color: t.text }]}>
+            <Text style={[TYPE.subMedium, { color: t.brand }]}>
               {FOCUS_MAP[userProfile?.healthFocus] || FOCUS_MAP.umum}
             </Text>
           </View>
@@ -249,7 +249,7 @@ export default function ProfileScreen({
               {userProfile?.dailySugarLimit || 50} g / hari
             </Text>
           </View>
-          <View style={[styles.infoRow, { borderBottomColor: t.border }]}>
+          <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
             <Text style={[TYPE.sub, { color: t.muted }]}>Batas natrium harian</Text>
             <Text style={[TYPE.subMedium, { color: t.text }]}>2000 mg / hari</Text>
           </View>
@@ -257,15 +257,15 @@ export default function ProfileScreen({
       )}
 
       {/* Gemini API Key */}
-      <View style={[styles.section, { borderTopColor: t.border }]}>
-        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+        <Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.xs }]}>
           Kunci OCR otomatis (Gemini API Key)
         </Text>
         <Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
           Opsional untuk membaca tabel nilai gizi dari foto. Disimpan aman di perangkat Anda.
         </Text>
         <TextInput
-          style={[styles.input, { color: t.text, backgroundColor: t.surface, borderColor: t.border }]}
+          style={[styles.input, { color: t.text, backgroundColor: t.bg, borderColor: t.border }]}
           value={geminiKey}
           onChangeText={setGeminiKey}
           placeholder="Tempel Gemini API Key (AIza...)"
@@ -275,12 +275,12 @@ export default function ProfileScreen({
           accessibilityLabel="Gemini API Key"
         />
         <TouchableOpacity
-          style={[styles.outlineBtnFull, { borderColor: t.border }]}
+          style={[styles.outlineBtnFull, { borderColor: t.brand }]}
           onPress={handleSaveGeminiKey}
           accessibilityRole="button"
           accessibilityLabel="Simpan API Key"
         >
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Simpan API Key</Text>
+          <Text style={[TYPE.subMedium, { color: t.brand }]}>Simpan API Key</Text>
         </TouchableOpacity>
       </View>
 
@@ -359,6 +359,12 @@ const styles = StyleSheet.create({
     borderTopWidth: HAIRLINE,
     paddingTop: SPACE.lg,
     marginBottom: SPACE.lg,
+  },
+  card: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    padding: SPACE.lg,
+    marginBottom: SPACE.md,
   },
   input: {
     height: 44,

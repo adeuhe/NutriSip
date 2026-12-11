@@ -6,7 +6,16 @@ import {
   TouchableOpacity,
   ScrollView,
 } from 'react-native';
-import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE, formatDecimalId } from '../theme';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  getTheme,
+  GRADE_PALETTE,
+  TYPE,
+  SPACE,
+  RADIUS,
+  HAIRLINE,
+  formatDecimalId,
+} from '../theme';
 
 const FOCUS_LABELS = {
   umum: 'Pola sehat seimbang',
@@ -28,8 +37,10 @@ export default function HomeScreen({
   const safeHistory = Array.isArray(scanHistory) ? scanHistory : [];
 
   const totalScans = safeHistory.length;
-  const safeCount = safeHistory.filter(i => i.overallGrade === 'A' || i.overallGrade === 'B').length;
-  const alertCount = safeHistory.filter(i => i.overallGrade === 'C' || i.overallGrade === 'D').length;
+  const countA = safeHistory.filter(i => i.overallGrade === 'A').length;
+  const countB = safeHistory.filter(i => i.overallGrade === 'B').length;
+  const countC = safeHistory.filter(i => i.overallGrade === 'C').length;
+  const countD = safeHistory.filter(i => i.overallGrade === 'D').length;
 
   const avgSugar =
     totalScans > 0
@@ -49,7 +60,7 @@ export default function HomeScreen({
   const rawPct = dailyLimit > 0 ? (todaySugar / dailyLimit) * 100 : 0;
   const clampedPct = Math.min(100, Math.max(0, rawPct));
   const barColor =
-    rawPct >= 100 ? t.grade.D : rawPct >= 75 ? t.grade.C : t.grade.A;
+    rawPct >= 100 ? GRADE_PALETTE.D.bg : rawPct >= 75 ? GRADE_PALETTE.C.bg : t.brand;
 
   return (
     <ScrollView
@@ -57,8 +68,8 @@ export default function HomeScreen({
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* Greeting & Focus */}
-      <View style={styles.section}>
+      {/* Greeting */}
+      <View style={styles.greeting}>
         <Text style={[TYPE.h1, { color: t.text }]}>Halo, {userName}</Text>
         <Text style={[TYPE.sub, { color: t.muted, marginTop: SPACE.xs }]}>
           Pantauan aktif: {FOCUS_LABELS[healthFocus] || FOCUS_LABELS.umum}
@@ -67,24 +78,26 @@ export default function HomeScreen({
 
       {/* Primary CTA */}
       <TouchableOpacity
-        style={[styles.primaryBtn, { backgroundColor: t.text }]}
+        style={[styles.primaryBtn, { backgroundColor: t.brand }]}
         onPress={onNavigateToScan}
-        activeOpacity={0.8}
+        activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel="Pindai minuman kemasan"
       >
-        <Text style={[TYPE.bodyMedium, { color: t.bg }]}>Pindai minuman</Text>
+        <Text style={[TYPE.bodyMedium, { color: t.onBrand, fontWeight: '600' }]}>
+          Pindai minuman
+        </Text>
       </TouchableOpacity>
 
-      {/* Daily Sugar Progress Bar */}
-      <View style={[styles.block, { borderTopColor: t.border }]}>
+      {/* Daily Sugar Progress Card */}
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
         <View style={styles.rowBetween}>
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Asupan gula hari ini</Text>
-          <Text style={[TYPE.subMedium, { color: t.text }]}>
+          <Text style={[TYPE.subSemi, { color: t.text }]}>Asupan gula hari ini</Text>
+          <Text style={[TYPE.subSemi, { color: t.text }]}>
             {formatDecimalId(todaySugar, 1)} / {dailyLimit} g
           </Text>
         </View>
-        <View style={[styles.track, { backgroundColor: t.surface, borderColor: t.border }]}>
+        <View style={[styles.track, { backgroundColor: t.surfaceMuted }]}>
           <View style={[styles.fill, { width: `${clampedPct}%`, backgroundColor: barColor }]} />
         </View>
         <Text style={[TYPE.caption, { color: t.muted }]}>
@@ -92,72 +105,74 @@ export default function HomeScreen({
         </Text>
       </View>
 
-      {/* Statistics List */}
-      <View style={[styles.block, { borderTopColor: t.border }]}>
-        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.md }]}>
+      {/* Summary Card with A-D Distribution Bar */}
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+        <Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.md }]}>
           Ringkasan pindaian
         </Text>
+
         <View style={styles.statsRow}>
-          <View style={styles.statItem}>
+          <View style={styles.statCol}>
             <Text style={[TYPE.h1, { color: t.text }]}>{totalScans}</Text>
             <Text style={[TYPE.caption, { color: t.muted }]}>Total dicek</Text>
           </View>
-          <View style={styles.statItem}>
-            <Text style={[TYPE.h1, { color: t.grade.A }]}>{safeCount}</Text>
-            <Text style={[TYPE.caption, { color: t.muted }]}>Grade A–B</Text>
+          <View style={styles.statCol}>
+            <Text style={[TYPE.h1, { color: t.brand }]}>{formatDecimalId(avgSugar, 1)} g</Text>
+            <Text style={[TYPE.caption, { color: t.muted }]}>Rata gula / 100 ml</Text>
           </View>
-          <View style={styles.statItem}>
-            <Text style={[TYPE.h1, { color: t.grade.C }]}>{alertCount}</Text>
-            <Text style={[TYPE.caption, { color: t.muted }]}>Grade C–D</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={[TYPE.h1, { color: t.text }]}>{formatDecimalId(avgSugar, 1)}</Text>
-            <Text style={[TYPE.caption, { color: t.muted }]}>Rata gula (g)</Text>
-          </View>
+        </View>
+
+        {/* Horizontal Grade Distribution Bar */}
+        <View style={[styles.distTrack, { backgroundColor: t.surfaceMuted }]}>
+          {totalScans > 0 ? (
+            <>
+              {countA > 0 ? <View style={{ flex: countA, backgroundColor: GRADE_PALETTE.A.bg }} /> : null}
+              {countB > 0 ? <View style={{ flex: countB, backgroundColor: GRADE_PALETTE.B.bg }} /> : null}
+              {countC > 0 ? <View style={{ flex: countC, backgroundColor: GRADE_PALETTE.C.bg }} /> : null}
+              {countD > 0 ? <View style={{ flex: countD, backgroundColor: GRADE_PALETTE.D.bg }} /> : null}
+            </>
+          ) : null}
+        </View>
+
+        <View style={styles.legendRow}>
+          {[
+            { g: 'A', c: countA },
+            { g: 'B', c: countB },
+            { g: 'C', c: countC },
+            { g: 'D', c: countD },
+          ].map(item => (
+            <View key={item.g} style={styles.legendItem}>
+              <View style={[styles.legendDot, { backgroundColor: GRADE_PALETTE[item.g].bg }]} />
+              <Text style={[TYPE.caption, { color: t.muted }]}>
+                {item.g}: {item.c}
+              </Text>
+            </View>
+          ))}
         </View>
       </View>
 
-      {/* Short Nutrition Guide */}
-      <View style={[styles.block, { borderTopColor: t.border }]}>
-        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.md }]}>
-          Panduan singkat
+      {/* MBDK Education Card */}
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+        <View style={styles.eduHeader}>
+          <MaterialCommunityIcons name="cup-water" size={18} color={t.brand} />
+          <Text style={[TYPE.subSemi, { color: t.text }]}>Tentang Nutri-Grade & MBDK</Text>
+        </View>
+        <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.sm }]}>
+          Minuman Berpemanis Dalam Kemasan (MBDK) mengandung gula cair yang cepat diserap tubuh. Nutri-Grade menilai gula, natrium (garam), dan lemak total per 100 ml dari A (terbaik) hingga D (perlu dibatasi).
         </Text>
-
-        <View style={[styles.guideRow, { borderBottomColor: t.border }]}>
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Nutri-Grade A–D</Text>
-          <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
-            Penilaian per 100 ml minuman siap konsumsi. Grade akhir mengikuti komponen terburuk antara gula, natrium, dan lemak total.
-          </Text>
-        </View>
-
-        <View style={[styles.guideRow, { borderBottomColor: t.border }]}>
-          <Text style={[TYPE.subMedium, { color: t.text }]}>MBDK (Minuman Berpemanis Dalam Kemasan)</Text>
-          <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
-            Gula dalam minuman cepat diserap tubuh. Satu botol 350 ml sering menyumbang lebih dari separuh batas gula harian 50 g.
-          </Text>
-        </View>
-
-        <View style={[styles.guideRow, { borderBottomColor: 'transparent' }]}>
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Natrium dan takaran saji</Text>
-          <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
-            Natrium adalah kadar garam pada label. Periksa berapa sajian dalam satu kemasan agar tidak terkecoh angka per saji.
-          </Text>
-        </View>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   content: {
     paddingHorizontal: SPACE.screen,
     paddingTop: SPACE.xl,
     paddingBottom: 32,
   },
-  section: {
+  greeting: {
     marginBottom: SPACE.lg,
   },
   primaryBtn: {
@@ -165,12 +180,13 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.control,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: SPACE.xl,
+    marginBottom: SPACE.lg,
   },
-  block: {
-    borderTopWidth: HAIRLINE,
-    paddingTop: SPACE.lg,
-    marginBottom: SPACE.xl,
+  card: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    padding: SPACE.lg,
+    marginBottom: SPACE.md,
   },
   rowBetween: {
     flexDirection: 'row',
@@ -181,7 +197,6 @@ const styles = StyleSheet.create({
   track: {
     height: 8,
     borderRadius: 4,
-    borderWidth: HAIRLINE,
     overflow: 'hidden',
     marginBottom: SPACE.sm,
   },
@@ -190,13 +205,36 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: SPACE.lg,
+    marginBottom: SPACE.md,
   },
-  statItem: {
+  statCol: {
     flex: 1,
   },
-  guideRow: {
-    paddingVertical: SPACE.md,
-    borderBottomWidth: HAIRLINE,
+  distTrack: {
+    height: 8,
+    borderRadius: 4,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    marginBottom: SPACE.sm,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  eduHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
   },
 });
