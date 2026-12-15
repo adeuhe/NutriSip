@@ -239,6 +239,8 @@ export default function App() {
       <Header
         userProfile={userProfile}
         onOpenProfile={() => setActiveTab('profile')}
+        onOpenHistory={() => setActiveTab('history')}
+        isHistoryActive={activeTab === 'history'}
         isDarkMode={isDarkMode}
         onToggleDarkMode={handleToggleDarkMode}
       />
@@ -253,7 +255,7 @@ export default function App() {
         isDarkMode={isDarkMode}
       />
 
-      {/* 4-column Bottom Tab Bar */}
+      {/* 3-column Bottom Tab Bar */}
       <View style={[styles.bottomNav, { backgroundColor: t.surface, borderTopColor: t.border }]}>
         <TouchableOpacity
           style={styles.navItem}
@@ -279,33 +281,6 @@ export default function App() {
             ]}
           >
             Beranda
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('history')}
-          activeOpacity={0.7}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'history' }}
-          accessibilityLabel="Riwayat"
-        >
-          <Ionicons
-            name={activeTab === 'history' ? 'time' : 'time-outline'}
-            size={22}
-            color={activeTab === 'history' ? t.brand : t.muted}
-          />
-          <Text
-            style={[
-              TYPE.small,
-              {
-                color: activeTab === 'history' ? t.brand : t.muted,
-                fontWeight: activeTab === 'history' ? '600' : '400',
-                marginTop: 2,
-              },
-            ]}
-          >
-            Riwayat
           </Text>
         </TouchableOpacity>
 

@@ -3,7 +3,14 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { getTheme, TYPE, SPACE, HAIRLINE } from '../theme';
 
-export default function Header({ userProfile, onOpenProfile, isDarkMode, onToggleDarkMode }) {
+export default function Header({
+  userProfile,
+  onOpenProfile,
+  onOpenHistory,
+  isHistoryActive = false,
+  isDarkMode,
+  onToggleDarkMode,
+}) {
   const t = getTheme(isDarkMode);
   const rawName = (userProfile?.name || 'Tamu').trim();
   const shortName = rawName.split(/\s+/)[0] || rawName;
@@ -33,6 +40,22 @@ export default function Header({ userProfile, onOpenProfile, isDarkMode, onToggl
             {shortName}
           </Text>
         </TouchableOpacity>
+
+        {onOpenHistory ? (
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={onOpenHistory}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Riwayat"
+          >
+            <Ionicons
+              name={isHistoryActive ? 'time' : 'time-outline'}
+              size={20}
+              color={isHistoryActive ? t.brand : t.text}
+            />
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity
           style={styles.iconBtn}
