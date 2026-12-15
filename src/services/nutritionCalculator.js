@@ -4,6 +4,35 @@
  * Disesuaikan khusus untuk produk minuman siap konsumsi (per 100 ml)
  */
 
+export const DEFAULT_NUTRI_CONFIG = {
+  version: 1,
+  status: 'published',
+  regulation_source: 'Peraturan BPOM No. 10 Tahun 2026',
+  thresholds: {
+    sugar: [0.5, 6.0, 12.5],
+    sodium: [5.0, 120.0, 500.0],
+    fat: [0.5, 3.0, 17.0],
+  },
+  score_bands: {
+    A: { min: 90, max: 100 },
+    B: { min: 70, max: 89 },
+    C: { min: 40, max: 69 },
+    D: { min: 0, max: 39 },
+  },
+  score_weights: {
+    A: { sugar: 4, sodium: 3, fat: 3 },
+    B: { sugar: 8, sodium: 6, fat: 5 },
+    C: { sugar: 13, sodium: 9, fat: 7 },
+    D: { sugar: 18, sodium: 11, fat: 10 },
+  },
+  colors: {
+    A: { bg: '#00873E', text: '#FFFFFF', tintLight: 'rgba(0, 135, 62, 0.14)', tintDark: 'rgba(76, 208, 138, 0.16)' },
+    B: { bg: '#8BC34A', text: '#1B2A05', tintLight: 'rgba(139, 195, 74, 0.22)', tintDark: 'rgba(165, 217, 107, 0.16)' },
+    C: { bg: '#F5B301', text: '#3A2A00', tintLight: 'rgba(245, 179, 1, 0.18)', tintDark: 'rgba(255, 201, 60, 0.16)' },
+    D: { bg: '#D32F2F', text: '#FFFFFF', tintLight: 'rgba(211, 47, 47, 0.14)', tintDark: 'rgba(255, 107, 99, 0.16)' },
+  },
+};
+
 export const NUTRI_COLORS = {
   A: {
     name: 'DARKGREEN',
@@ -53,11 +82,12 @@ function parseNum(value) {
  * > 6.0 - <= 12.5=> Level C
  * > 12.5         => Level D
  */
-export function getSugarLevel(g) {
+export function getSugarLevel(g, thresholds = DEFAULT_NUTRI_CONFIG.thresholds.sugar) {
   const val = parseNum(g);
-  if (val <= 0.5) return 'A';
-  if (val <= 6.0) return 'B';
-  if (val <= 12.5) return 'C';
+  const [aMax, bMax, cMax] = thresholds;
+  if (val <= aMax) return 'A';
+  if (val <= bMax) return 'B';
+  if (val <= cMax) return 'C';
   return 'D';
 }
 
@@ -68,11 +98,12 @@ export function getSugarLevel(g) {
  * > 120.0 - <= 500 => Level C
  * > 500.0          => Level D
  */
-export function getSodiumLevel(mg) {
+export function getSodiumLevel(mg, thresholds = DEFAULT_NUTRI_CONFIG.thresholds.sodium) {
   const val = parseNum(mg);
-  if (val <= 5.0) return 'A';
-  if (val <= 120.0) return 'B';
-  if (val <= 500.0) return 'C';
+  const [aMax, bMax, cMax] = thresholds;
+  if (val <= aMax) return 'A';
+  if (val <= bMax) return 'B';
+  if (val <= cMax) return 'C';
   return 'D';
 }
 
@@ -83,40 +114,51 @@ export function getSodiumLevel(mg) {
  * > 3.0 - <= 17.0=> Level C
  * > 17.0         => Level D
  */
-export function getFatLevel(g) {
+export function getFatLevel(g, thresholds = DEFAULT_NUTRI_CONFIG.thresholds.fat) {
   const val = parseNum(g);
-  if (val <= 0.5) return 'A';
-  if (val <= 3.0) return 'B';
-  if (val <= 17.0) return 'C';
+  const [aMax, bMax, cMax] = thresholds;
+  if (val <= aMax) return 'A';
+  if (val <= bMax) return 'B';
+  if (val <= cMax) return 'C';
   return 'D';
 }
 
-function computeMonotonicScore(finalGrade, sugarPer100, sodiumPer100, fatPer100) {
-  // Skala 0-100 terikat pada band grade agar selalu monoton dan konsisten dengan grade:
-  // Grade A: 90-100 | Grade B: 70-89 | Grade C: 40-69 | Grade D: 0-39
+function safeRatio(value, limit) {
+  if (!Number.isFinite(limit) || limit <= 0) return value > 0 ? 1 : 0;
+  return Math.min(value, limit) / limit;
+}
+
+function computeMonotonicScore(finalGrade, sugarPer100, sodiumPer100, fatPer100, config = DEFAULT_NUTRI_CONFIG) {
+  const t = config?.thresholds || DEFAULT_NUTRI_CONFIG.thresholds;
+  const bands = config?.score_bands || DEFAULT_NUTRI_CONFIG.score_bands;
+  const weights = config?.score_weights || DEFAULT_NUTRI_CONFIG.score_weights;
+
+  const band = bands[finalGrade] || DEFAULT_NUTRI_CONFIG.score_bands[finalGrade];
+  const w = weights[finalGrade] || DEFAULT_NUTRI_CONFIG.score_weights[finalGrade];
+
   if (finalGrade === 'A') {
-    const pSugar = (Math.min(sugarPer100, 0.5) / 0.5) * 4;
-    const pSodium = (Math.min(sodiumPer100, 5.0) / 5.0) * 3;
-    const pFat = (Math.min(fatPer100, 0.5) / 0.5) * 3;
-    return Math.max(90, Math.min(100, Math.round(100 - pSugar - pSodium - pFat)));
+    const pSugar = safeRatio(sugarPer100, t.sugar[0]) * w.sugar;
+    const pSodium = safeRatio(sodiumPer100, t.sodium[0]) * w.sodium;
+    const pFat = safeRatio(fatPer100, t.fat[0]) * w.fat;
+    return Math.max(band.min, Math.min(band.max, Math.round(band.max - pSugar - pSodium - pFat)));
   }
   if (finalGrade === 'B') {
-    const pSugar = (Math.min(sugarPer100, 6.0) / 6.0) * 8;
-    const pSodium = (Math.min(sodiumPer100, 120.0) / 120.0) * 6;
-    const pFat = (Math.min(fatPer100, 3.0) / 3.0) * 5;
-    return Math.max(70, Math.min(89, Math.round(89 - pSugar - pSodium - pFat)));
+    const pSugar = safeRatio(sugarPer100, t.sugar[1]) * w.sugar;
+    const pSodium = safeRatio(sodiumPer100, t.sodium[1]) * w.sodium;
+    const pFat = safeRatio(fatPer100, t.fat[1]) * w.fat;
+    return Math.max(band.min, Math.min(band.max, Math.round(band.max - pSugar - pSodium - pFat)));
   }
   if (finalGrade === 'C') {
-    const pSugar = (Math.min(sugarPer100, 12.5) / 12.5) * 13;
-    const pSodium = (Math.min(sodiumPer100, 500.0) / 500.0) * 9;
-    const pFat = (Math.min(fatPer100, 17.0) / 17.0) * 7;
-    return Math.max(40, Math.min(69, Math.round(69 - pSugar - pSodium - pFat)));
+    const pSugar = safeRatio(sugarPer100, t.sugar[2]) * w.sugar;
+    const pSodium = safeRatio(sodiumPer100, t.sodium[2]) * w.sodium;
+    const pFat = safeRatio(fatPer100, t.fat[2]) * w.fat;
+    return Math.max(band.min, Math.min(band.max, Math.round(band.max - pSugar - pSodium - pFat)));
   }
-  // Grade D: 0-39
-  const pSugar = Math.min(18, (Math.max(0, sugarPer100 - 12.5) / 25.0) * 18 + (sugarPer100 > 12.5 ? 6 : 0));
-  const pSodium = Math.min(11, (Math.max(0, sodiumPer100 - 500.0) / 500.0) * 11 + (sodiumPer100 > 500 ? 4 : 0));
-  const pFat = Math.min(10, (Math.max(0, fatPer100 - 17.0) / 20.0) * 10 + (fatPer100 > 17 ? 3 : 0));
-  return Math.max(0, Math.min(39, Math.round(39 - pSugar - pSodium - pFat)));
+  // Grade D
+  const pSugar = Math.min(w.sugar, (Math.max(0, sugarPer100 - t.sugar[2]) / 25.0) * w.sugar + (sugarPer100 > t.sugar[2] ? 6 : 0));
+  const pSodium = Math.min(w.sodium, (Math.max(0, sodiumPer100 - t.sodium[2]) / 500.0) * w.sodium + (sodiumPer100 > t.sodium[2] ? 4 : 0));
+  const pFat = Math.min(w.fat, (Math.max(0, fatPer100 - t.fat[2]) / 20.0) * w.fat + (fatPer100 > t.fat[2] ? 3 : 0));
+  return Math.max(band.min, Math.min(band.max, Math.round(band.max - pSugar - pSodium - pFat)));
 }
 
 const LEVEL_QUALIFIERS = {
@@ -176,7 +218,10 @@ export function calculateNutriGrade({
   servingSize,
   packageSize = null,
   userProfile = null,
+  config = null,
 }) {
+  const activeConfig = config || DEFAULT_NUTRI_CONFIG;
+  const thresholds = activeConfig.thresholds || DEFAULT_NUTRI_CONFIG.thresholds;
   const size = parseStrictNum(servingSize);
   if (!Number.isFinite(size) || size <= 0 || size > 5000) {
     return {
@@ -212,9 +257,9 @@ export function calculateNutriGrade({
   const sodiumPer100 = size === 100 ? rawSodium : rawSodium * ratio;
   const fatPer100 = size === 100 ? rawFat : rawFat * ratio;
 
-  const sugarLvl = getSugarLevel(sugarPer100);
-  const sodiumLvl = getSodiumLevel(sodiumPer100);
-  const fatLvl = getFatLevel(fatPer100);
+  const sugarLvl = getSugarLevel(sugarPer100, thresholds.sugar);
+  const sodiumLvl = getSodiumLevel(sodiumPer100, thresholds.sodium);
+  const fatLvl = getFatLevel(fatPer100, thresholds.fat);
 
   const levels = [sugarLvl, sodiumLvl, fatLvl];
   let finalGrade = 'A';
@@ -222,7 +267,7 @@ export function calculateNutriGrade({
   else if (levels.includes('C')) finalGrade = 'C';
   else if (levels.includes('B')) finalGrade = 'B';
 
-  const score = computeMonotonicScore(finalGrade, sugarPer100, sodiumPer100, fatPer100);
+  const score = computeMonotonicScore(finalGrade, sugarPer100, sodiumPer100, fatPer100, activeConfig);
 
   // Hitung total gula satu kemasan penuh vs batas harian (default Kemenkes 50 g)
   const totalPackageSugar = Number(((sugarPer100 * pkgRaw) / 100).toFixed(1));
@@ -280,6 +325,7 @@ export function calculateNutriGrade({
     fatLevel: fatLvl,
     overallGrade: finalGrade,
     score,
+    configVersion: activeConfig.version ?? 1,
     colorInfo: NUTRI_COLORS[finalGrade],
     personalizedAlerts,
     summary: buildGradeSummary({

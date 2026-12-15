@@ -74,6 +74,7 @@ export default function HistoryScreen({
             </Text>
             <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
               {formatDateId(item.timestamp)}
+              {item.configVersion ? ` · Konfig v${item.configVersion}` : ''}
             </Text>
           </View>
 

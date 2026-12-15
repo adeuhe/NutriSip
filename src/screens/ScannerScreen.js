@@ -53,7 +53,12 @@ function resolvePackageFields({ servingSize, servingsPerContainer = null, packag
   };
 }
 
-export default function ScannerScreen({ userProfile, isDarkMode = false, onScanSaved }) {
+export default function ScannerScreen({
+  userProfile,
+  activeConfig = null,
+  isDarkMode = false,
+  onScanSaved,
+}) {
   const t = getTheme(isDarkMode);
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedImageBase64, setSelectedImageBase64] = useState(null);
@@ -354,6 +359,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       servingSize: verifiedData.servingSize,
       packageSize: verifiedData.packageSize,
       userProfile,
+      config: activeConfig,
     });
 
     if (!calculated.isValid) {
@@ -392,6 +398,7 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       overallGrade: calculationResult.overallGrade,
       overallColor: calculationResult.colorInfo.hex,
       score: calculationResult.score,
+      configVersion: calculationResult.configVersion ?? activeConfig?.version ?? 1,
       statusText: calculationResult.summary,
     };
 

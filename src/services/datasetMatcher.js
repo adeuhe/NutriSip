@@ -1,30 +1,32 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
+import { normalizeProductName } from './productNormalize';
+import { getCachedRemoteBeverages } from './configService';
+
+export { normalizeProductName };
 
 const CUSTOM_DATASET_KEY = '@nutrisip_custom_dataset';
 
 /**
- * Normalisasi teks nama produk untuk pencocokan yang konsisten
- */
-export function normalizeProductName(text) {
-  if (!text) return '';
-  return String(text)
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
- * Ambil seluruh dataset (custom hasil verifikasi user + dataset bawaan).
- * Entri custom diletakkan lebih dulu agar data yang pernah dikoreksi user menjadi prioritas.
+ * Ambil seluruh dataset (custom hasil verifikasi user + beverages published dari backend + dataset bawaan).
+ * Beverages published menimpa seed berdasarkan id atau nama yang dinormalisasi.
  */
 export async function getFullDataset() {
   try {
-    const raw = await AsyncStorage.getItem(CUSTOM_DATASET_KEY);
+    const [raw, remoteList] = await Promise.all([
+      AsyncStorage.getItem(CUSTOM_DATASET_KEY),
+      getCachedRemoteBeverages(),
+    ]);
     const parsed = raw ? JSON.parse(raw) : [];
     const customList = Array.isArray(parsed) ? parsed.filter(i => i && typeof i === 'object' && i.name) : [];
-    return [...customList, ...SEED_BEVERAGE_DATASET];
+
+    const remoteIds = new Set(remoteList.map(r => r.id));
+    const remoteNames = new Set(remoteList.map(r => normalizeProductName(r.name)));
+    const remainingSeed = SEED_BEVERAGE_DATASET.filter(
+      s => !remoteIds.has(s.id) && !remoteNames.has(normalizeProductName(s.name))
+    );
+
+    return [...customList, ...remoteList, ...remainingSeed];
   } catch (e) {
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
       console.error('Error reading custom dataset:', e);

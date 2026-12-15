@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from './src/services/storage';
+import { DEFAULT_NUTRI_CONFIG } from './src/services/nutritionCalculator';
+import { getCachedConfig, syncRemoteConfig } from './src/services/configService';
 import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from './src/theme';
 import { ToastBar } from './src/components/FeedbackUI';
 
@@ -29,6 +31,7 @@ export default function App() {
   const [scanHistory, setScanHistory] = useState([]);
   const [activeTab, setActiveTab] = useState('scan');
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [activeConfig, setActiveConfig] = useState(DEFAULT_NUTRI_CONFIG);
 
   const [toast, setToast] = useState({ visible: false, message: '', actionLabel: null, onAction: null });
   const toastTimerRef = useRef(null);
@@ -65,12 +68,23 @@ export default function App() {
       storageService.getUserProfile(),
       storageService.getScanHistory(),
       storageService.getDarkMode(),
-    ]).then(([profile, history, darkPref]) => {
+      getCachedConfig(),
+    ]).then(([profile, history, darkPref, cachedCfg]) => {
       if (!active) return;
       setUserProfile(profile);
       setScanHistory(history);
       setIsDarkMode(Boolean(darkPref));
+      setActiveConfig(cachedCfg || DEFAULT_NUTRI_CONFIG);
       setLoading(false);
+
+      // Sinkronisasi remote di latar belakang tanpa menunda UI
+      syncRemoteConfig()
+        .then(res => {
+          if (active && res?.config) {
+            setActiveConfig(res.config);
+          }
+        })
+        .catch(() => {});
     });
     return () => {
       active = false;
@@ -179,6 +193,7 @@ export default function App() {
         return (
           <ScannerScreen
             userProfile={userProfile}
+            activeConfig={activeConfig}
             isDarkMode={isDarkMode}
             onScanSaved={() => {
               loadAppData();
@@ -203,6 +218,7 @@ export default function App() {
         return (
           <ScannerScreen
             userProfile={userProfile}
+            activeConfig={activeConfig}
             isDarkMode={isDarkMode}
             onScanSaved={() => {
               loadAppData();

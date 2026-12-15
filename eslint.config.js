@@ -5,7 +5,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*'],
+    ignores: ['dist/*', 'admin/**'],
   },
   {
     files: ['__tests__/**/*.js', 'jest.setup.js'],
