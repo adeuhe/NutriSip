@@ -65,6 +65,47 @@ export async function saveGeminiApiKey(apiKey) {
   }
 }
 
+const LABEL_WORDS_RE =
+  /sajian\s*per\s*kemasan|servings?\s*per\s*(?:container|pack|bottle|can)|takaran\s*saji|serving\s*size|sajian|servings?|kemasan|container|pack|approx\.?|sekitar|kurang\s*lebih|ml/gi;
+
+/**
+ * Parse angka OCR dengan toleransi salah baca umum (koma desimal, spasi, O<->0, l/I<->1).
+ * Mengembalikan null bila kosong atau tidak valid (tidak pernah fallback diam-diam ke 1 atau 100).
+ */
+export function parseOcrNumber(raw, { min = 0, max = 10000, allowZero = true } = {}) {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null;
+    if (allowZero ? raw < min : raw <= min) return null;
+    if (raw > max) return null;
+    return raw;
+  }
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!text) return null;
+
+  const cleaned = text.replace(LABEL_WORDS_RE, ' ').replace(/\s*([.,])\s*/g, '$1');
+  const match = cleaned.match(/(?=.*\d)[0-9OoIl|]+(?:[.,][0-9OoIl|]+)?/);
+  if (!match) return null;
+
+  const normalized = match[0]
+    .replace(/[Oo]/g, '0')
+    .replace(/[lI|]/g, '1')
+    .replace(',', '.');
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return null;
+  if (allowZero ? parsed < min : parsed <= min) return null;
+  if (parsed > max) return null;
+  return parsed;
+}
+
+/**
+ * Parse jumlah sajian per kemasan (servingsPerContainer) dari hasil OCR / teks label.
+ * Mengembalikan number (> 0) atau null jika tidak terbaca.
+ */
+export function parseServingsPerContainer(raw) {
+  return parseOcrNumber(raw, { min: 0, max: 1000, allowZero: false });
+}
+
 /**
  * Ekstraksi Informasi Nilai Gizi minuman dari gambar menggunakan Gemini Vision
  * dengan temperature = 0 agar output deterministik dan konsisten.
@@ -91,7 +132,8 @@ Ekstrak data berikut secara akurat dan deterministik ke dalam format JSON:
 {
   "productName": string (nama merek & varian produk minuman jika terlihat, misal "Torabika Cappuccino" atau "Ichitan Thai Milk Tea"),
   "isTableVisible": boolean (true jika angka tabel Informasi Nilai Gizi / Nutrition Facts terlihat jelas di foto, false jika hanya foto tampak depan kemasan atau tabel tidak terbaca),
-  "servingSize": number (PENTING: harus volume cairan SIAP KONSUMSI dalam mililiter (ml), BUKAN berat serbuk dalam gram! Untuk minuman cair botol/kaleng/kotak, ambil angka ml pada Takaran Saji misal 250 atau 300. Untuk minuman serbuk/sachet yang takaran sajinya dalam gram misal "25 g", cari volume air seduhan di cara penyajian misal 150 atau 180 ml; jika tidak tertulis, gunakan 150 ml — JANGAN isi berat gram bubuk seperti 25!),
+  "servingSize": number | null (PENTING: harus volume cairan SIAP KONSUMSI dalam mililiter (ml), BUKAN berat serbuk dalam gram! Untuk minuman cair botol/kaleng/kotak, ambil angka ml pada Takaran Saji misal 240 atau 250. Untuk minuman serbuk/sachet yang takaran sajinya dalam gram misal "25 g", cari volume air seduhan di cara penyajian misal 150 atau 180 ml; jika tidak tertulis, kembalikan null — JANGAN isi berat gram bubuk atau mengasumsikan 100!),
+  "servingsPerContainer": number | null (jumlah "Sajian per Kemasan" / "Servings per Container" / "Servings per Pack" yang tertulis pada tabel Informasi Nilai Gizi, misal 1.5 atau 2. Jika tidak tertulis atau tidak terbaca di foto, kembalikan null — JANGAN mengasumsikan 1!),
   "sugar": number (kandungan Gula / Sugar per takaran saji dalam gram (g). Baca persis dari tabel. Jika tidak terlihat di foto, isi 0),
   "sodium": number (kandungan Natrium / Garam / Sodium per takaran saji dalam miligram (mg). Jika tertulis dalam gram (g), kalikan 1000. Jika tidak terlihat di foto, isi 0),
   "fat": number (kandungan Lemak Total / Total Fat per takaran saji dalam gram (g). Baca persis dari tabel. Jika tidak terlihat di foto, isi 0)
@@ -144,10 +186,11 @@ Hanya kembalikan JSON valid tanpa teks tambahan.`;
     return {
       productName: String(parsed.productName || 'Minuman Kemasan').trim(),
       isTableVisible: Boolean(parsed.isTableVisible),
-      servingSize: parseFloat(parsed.servingSize) || 100,
-      sugar: Math.max(0, parseFloat(parsed.sugar) || 0),
-      sodium: Math.max(0, parseFloat(parsed.sodium) || 0),
-      fat: Math.max(0, parseFloat(parsed.fat) || 0),
+      servingSize: parseOcrNumber(parsed.servingSize, { min: 0, max: 5000, allowZero: false }),
+      servingsPerContainer: parseServingsPerContainer(parsed.servingsPerContainer),
+      sugar: parseOcrNumber(parsed.sugar, { min: 0, max: 1000, allowZero: true }) ?? 0,
+      sodium: parseOcrNumber(parsed.sodium, { min: 0, max: 50000, allowZero: true }) ?? 0,
+      fat: parseOcrNumber(parsed.fat, { min: 0, max: 1000, allowZero: true }) ?? 0,
     };
   } catch (err) {
     if (err.name === 'AbortError') {

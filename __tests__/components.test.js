@@ -6,6 +6,7 @@ import HomeScreen from '../src/screens/HomeScreen';
 import HistoryScreen from '../src/screens/HistoryScreen';
 import VerificationModal from '../src/components/VerificationModal';
 import ResultModal from '../src/components/ResultModal';
+import ScannerScreen from '../src/screens/ScannerScreen';
 import App from '../App';
 
 describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
@@ -145,6 +146,57 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     expect(screen.getByText('C')).toBeTruthy();
     expect(screen.getByText('Peringatan Bahaya Diabetes')).toBeTruthy();
     expect(screen.getByText(/Disclaimer:/)).toBeTruthy();
+    expect(screen.getByText(/kriteria pemanis tidak diperiksa/i)).toBeTruthy();
+  });
+
+  test('VerificationModal: Sajian per kemasan & Volume kemasan saling terhubung dan menampilkan peringatan bila asumsi', async () => {
+    const onConfirm = jest.fn();
+    await render(
+      <VerificationModal
+        visible
+        initialData={{
+          productName: 'Teh Manis',
+          servingSize: 240,
+          servingsPerContainer: null,
+          packageSize: null,
+          packageSizeAssumed: true,
+          sugar: 22,
+          sodium: 60,
+          fat: 0,
+          source: 'ocr',
+        }}
+        onClose={jest.fn()}
+        onConfirmCalculation={onConfirm}
+      />
+    );
+
+    expect(screen.getByText('Sajian per kemasan tidak terbaca, mohon isi sesuai label')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Sajian per kemasan'), '1.5');
+    expect(screen.getByLabelText('Volume kemasan dalam mililiter').props.value).toBe('360');
+    await fireEvent.press(screen.getByText('Hitung grade'));
+
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        servingSize: 240,
+        servingsPerContainer: 1.5,
+        packageSize: 360,
+        packageSizeAssumed: false,
+      })
+    );
+  });
+
+  test('ScannerScreen (regresi): jalur manual tanpa servingsPerContainer menampilkan penanda asumsi di ResultModal', async () => {
+    await render(<ScannerScreen userProfile={{ healthFocus: 'umum', dailySugarLimit: 50 }} />);
+
+    await fireEvent.press(screen.getByText('Isi angka manual'));
+    expect(screen.getByText('Sajian per kemasan tidak terbaca, mohon isi sesuai label')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Kadar gula dalam gram'), '20');
+    await fireEvent.press(screen.getByText('Hitung grade'));
+
+    await waitFor(() => expect(screen.getByText(/Total gula satu kemasan \(250 ml\): 20,0 g/)).toBeTruthy());
+    expect(screen.getByText('(asumsi 1 sajian per kemasan)')).toBeTruthy();
+    expect(screen.getByText('Per sajian (250 ml)')).toBeTruthy();
   });
 
   test('HistoryScreen: filter grade dan render 200+ item tanpa crash', async () => {

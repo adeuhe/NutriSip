@@ -101,6 +101,37 @@ describe('FASE 2: nutritionCalculator.js - Batas Level & Normalisasi', () => {
     });
   });
 
+  describe('2c-2. Kasus uji: takaran saji 240 ml, 1.5 sajian/kemasan (360 ml), gula 22 g, natrium 60 mg, lemak 0 g', () => {
+    test('Menghasilkan per 100 ml (gula 9,2 g, natrium 25 mg, lemak 0 g), total 33 g (66%), Grade C, skor 59', () => {
+      const servingSize = 240;
+      const servingsPerContainer = 1.5;
+      const packageSize = servingSize * servingsPerContainer;
+      const res = calculateNutriGrade({
+        sugar: 22,
+        sodium: 60,
+        fat: 0,
+        servingSize,
+        packageSize,
+        userProfile: { healthFocus: 'umum', dailySugarLimit: 50 },
+      });
+      expect(res.isValid).toBe(true);
+      expect(res.packageSize).toBe(360);
+      expect(res.sugar).toBeCloseTo(22 * (100 / 240), 2);
+      expect(res.sodium).toBeCloseTo(25, 2);
+      expect(res.fat).toBe(0);
+      expect(res.sugarLevel).toBe('C');
+      expect(res.sodiumLevel).toBe('B');
+      expect(res.fatLevel).toBe('A');
+      expect(res.overallGrade).toBe('C');
+      expect(res.score).toBe(59);
+      expect(res.totalPackageSugar).toBe(33);
+      expect(res.dailySugarPercent).toBe(66);
+      expect(res.summary).toContain('Gula level C (sedang)');
+      expect(res.summary).not.toContain('natrium');
+      expect(res.summary).not.toContain('lemak');
+    });
+  });
+
   describe('2d. Skor 0-100: rentang, deterministik, monoton, dan konsisten dengan grade', () => {
     test('Skor dapat mencapai 0 untuk kasus terburuk dan 100 untuk terbaik', () => {
       const best = calculateNutriGrade({ sugar: 0, sodium: 0, fat: 0, servingSize: 100 });

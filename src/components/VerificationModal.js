@@ -14,6 +14,15 @@ import {
 } from 'react-native';
 import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
+const parseStrictInput = val => {
+  const raw = String(val ?? '').trim().replace(',', '.');
+  if (!raw || /[eE]/.test(raw) || !/^-?\d+(\.\d+)?$/.test(raw)) return NaN;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : NaN;
+};
+
+const formatCalcInput = num => String(Number(num.toFixed(2)));
+
 export default function VerificationModal({
   visible,
   initialData,
@@ -24,9 +33,17 @@ export default function VerificationModal({
 }) {
   const t = getTheme(isDarkMode);
   const [productName, setProductName] = useState(initialData?.productName || 'Minuman kemasan');
-  const [servingSize, setServingSize] = useState(String(initialData?.servingSize || 100));
+  const [servingSize, setServingSize] = useState(
+    initialData?.servingSize ? String(initialData.servingSize) : ''
+  );
+  const [servingsPerContainer, setServingsPerContainer] = useState(
+    initialData?.servingsPerContainer ? String(initialData.servingsPerContainer) : ''
+  );
   const [packageSize, setPackageSize] = useState(
-    String(initialData?.packageSize || initialData?.servingSize || 100)
+    initialData?.packageSize ? String(initialData.packageSize) : ''
+  );
+  const [packageSizeAssumed, setPackageSizeAssumed] = useState(
+    Boolean(initialData?.packageSizeAssumed ?? !initialData?.servingsPerContainer)
   );
   const [sugar, setSugar] = useState(String(initialData?.sugar ?? 0));
   const [sodium, setSodium] = useState(String(initialData?.sodium ?? 0));
@@ -40,32 +57,99 @@ export default function VerificationModal({
     setPrevSyncKey(syncKey);
     setErrors({});
     if (initialData) {
+      const initServing = parseStrictInput(initialData.servingSize);
+      const initCount = parseStrictInput(initialData.servingsPerContainer);
+      const initPkg = parseStrictInput(initialData.packageSize);
+      const hasServing = Number.isFinite(initServing) && initServing > 0;
+      const hasCount = Number.isFinite(initCount) && initCount > 0;
+      const hasPkg = Number.isFinite(initPkg) && initPkg > 0;
+
       setProductName(initialData.productName || 'Minuman kemasan');
-      setServingSize(String(initialData.servingSize || 100));
-      setPackageSize(String(initialData.packageSize || initialData.servingSize || 100));
+      setServingSize(hasServing ? String(initServing) : '');
+      if (hasCount) {
+        setServingsPerContainer(String(initCount));
+        const derivedPkg = hasPkg ? initPkg : hasServing ? Number((initServing * initCount).toFixed(1)) : NaN;
+        setPackageSize(Number.isFinite(derivedPkg) && derivedPkg > 0 ? String(derivedPkg) : '');
+        setPackageSizeAssumed(Boolean(initialData.packageSizeAssumed));
+      } else if (hasPkg && !initialData.packageSizeAssumed) {
+        setPackageSize(String(initPkg));
+        setServingsPerContainer(hasServing ? formatCalcInput(initPkg / initServing) : '');
+        setPackageSizeAssumed(false);
+      } else {
+        setServingsPerContainer('');
+        setPackageSize('');
+        setPackageSizeAssumed(true);
+      }
       setSugar(String(initialData.sugar ?? 0));
       setSodium(String(initialData.sodium ?? 0));
       setFat(String(initialData.fat ?? 0));
     }
   }
 
-  const parseStrictInput = val => {
-    const raw = String(val ?? '').trim().replace(',', '.');
-    if (!raw || /[eE]/.test(raw) || !/^-?\d+(\.\d+)?$/.test(raw)) return NaN;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : NaN;
+  const handleServingSizeChange = text => {
+    setServingSize(text);
+    const s = parseStrictInput(text);
+    const c = parseStrictInput(servingsPerContainer);
+    const p = parseStrictInput(packageSize);
+    if (Number.isFinite(s) && s > 0) {
+      if (Number.isFinite(c) && c > 0) {
+        setPackageSize(formatCalcInput(s * c));
+      } else if (Number.isFinite(p) && p > 0 && !packageSizeAssumed) {
+        setServingsPerContainer(formatCalcInput(p / s));
+      }
+    }
+  };
+
+  const handleServingsPerContainerChange = text => {
+    setServingsPerContainer(text);
+    if (!text.trim()) {
+      setPackageSize('');
+      setPackageSizeAssumed(true);
+      return;
+    }
+    const c = parseStrictInput(text);
+    const s = parseStrictInput(servingSize);
+    if (Number.isFinite(c) && c > 0) {
+      setPackageSizeAssumed(false);
+      if (Number.isFinite(s) && s > 0) {
+        setPackageSize(formatCalcInput(s * c));
+      }
+    }
+  };
+
+  const handlePackageSizeChange = text => {
+    setPackageSize(text);
+    if (!text.trim()) {
+      setServingsPerContainer('');
+      setPackageSizeAssumed(true);
+      return;
+    }
+    const p = parseStrictInput(text);
+    const s = parseStrictInput(servingSize);
+    if (Number.isFinite(p) && p > 0) {
+      setPackageSizeAssumed(false);
+      if (Number.isFinite(s) && s > 0) {
+        setServingsPerContainer(formatCalcInput(p / s));
+      }
+    }
   };
 
   const validateAll = () => {
     const next = {};
     const sSize = parseStrictInput(servingSize);
-    const pSize = packageSize.trim() ? parseStrictInput(packageSize) : sSize;
+    const hasCountInput = servingsPerContainer.trim().length > 0;
+    const sCount = hasCountInput ? parseStrictInput(servingsPerContainer) : NaN;
+    const hasPkgInput = packageSize.trim().length > 0;
+    const pSize = hasPkgInput ? parseStrictInput(packageSize) : sSize;
     const gSugar = parseStrictInput(sugar);
     const mgSodium = parseStrictInput(sodium);
     const gFat = parseStrictInput(fat);
 
     if (!Number.isFinite(sSize) || sSize <= 0 || sSize > 5000) {
       next.servingSize = 'Takaran saji harus lebih dari 0 ml (maksimal 5000 ml).';
+    }
+    if (hasCountInput && (!Number.isFinite(sCount) || sCount <= 0 || sCount > 1000)) {
+      next.servingsPerContainer = 'Sajian per kemasan harus lebih dari 0.';
     }
     if (!Number.isFinite(pSize) || pSize <= 0 || pSize > 10000) {
       next.packageSize = 'Volume kemasan harus antara 1 sampai 10000 ml.';
@@ -83,10 +167,13 @@ export default function VerificationModal({
     setErrors(next);
     if (Object.keys(next).length > 0) return null;
 
+    const isAssumed = !hasCountInput && !hasPkgInput;
     return {
       productName: productName.trim() || 'Minuman kemasan',
       servingSize: sSize,
+      servingsPerContainer: hasCountInput && Number.isFinite(sCount) ? sCount : isAssumed ? null : Number((pSize / sSize).toFixed(2)),
       packageSize: pSize,
+      packageSizeAssumed: isAssumed || packageSizeAssumed,
       sugar: gSugar,
       sodium: mgSodium,
       fat: gFat,
@@ -200,14 +287,14 @@ export default function VerificationModal({
                       },
                     ]}
                     value={servingSize}
-                    onChangeText={setServingSize}
+                    onChangeText={handleServingSizeChange}
                     onFocus={() => setFocusedField('serving')}
                     onBlur={() => {
                       setFocusedField(null);
                       validateAll();
                     }}
                     keyboardType="numeric"
-                    placeholder="250"
+                    placeholder="240"
                     placeholderTextColor={t.muted}
                     returnKeyType="next"
                     accessibilityLabel="Takaran saji dalam mililiter"
@@ -216,7 +303,7 @@ export default function VerificationModal({
 
                 <View style={styles.colHalf}>
                   <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
-                    Volume kemasan (ml)
+                    Sajian per kemasan
                   </Text>
                   <TextInput
                     style={[
@@ -224,28 +311,68 @@ export default function VerificationModal({
                       {
                         color: t.text,
                         backgroundColor: t.bg,
-                        borderColor: errors.packageSize
+                        borderColor: errors.servingsPerContainer
                           ? t.danger
-                          : focusedField === 'package'
+                          : focusedField === 'servingsCount'
                             ? t.brand
-                            : t.border,
+                            : packageSizeAssumed
+                              ? t.gradeText.C
+                              : t.border,
                       },
                     ]}
-                    value={packageSize}
-                    onChangeText={setPackageSize}
-                    onFocus={() => setFocusedField('package')}
+                    value={servingsPerContainer}
+                    onChangeText={handleServingsPerContainerChange}
+                    onFocus={() => setFocusedField('servingsCount')}
                     onBlur={() => {
                       setFocusedField(null);
                       validateAll();
                     }}
                     keyboardType="numeric"
-                    placeholder="250"
+                    placeholder="Contoh: 1.5"
                     placeholderTextColor={t.muted}
                     returnKeyType="next"
-                    accessibilityLabel="Volume kemasan dalam mililiter"
+                    accessibilityLabel="Sajian per kemasan"
                   />
                 </View>
               </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                  Volume kemasan (ml)
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      color: t.text,
+                      backgroundColor: t.bg,
+                      borderColor: errors.packageSize
+                        ? t.danger
+                        : focusedField === 'package'
+                          ? t.brand
+                          : t.border,
+                    },
+                  ]}
+                  value={packageSize}
+                  onChangeText={handlePackageSizeChange}
+                  onFocus={() => setFocusedField('package')}
+                  onBlur={() => {
+                    setFocusedField(null);
+                    validateAll();
+                  }}
+                  keyboardType="numeric"
+                  placeholder={servingSize ? `${servingSize} (1 sajian)` : '250'}
+                  placeholderTextColor={t.muted}
+                  returnKeyType="next"
+                  accessibilityLabel="Volume kemasan dalam mililiter"
+                />
+              </View>
+
+              {packageSizeAssumed ? (
+                <Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
+                  Sajian per kemasan tidak terbaca, mohon isi sesuai label
+                </Text>
+              ) : null}
 
               {errors.servingSize ? (
                 <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
@@ -254,6 +381,12 @@ export default function VerificationModal({
               ) : suspiciousServing ? (
                 <Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
                   Nilai di bawah 50 ml tampak kecil. Untuk minuman serbuk, isi volume air seduhan (mis. 150 ml), bukan berat bubuk.
+                </Text>
+              ) : null}
+
+              {errors.servingsPerContainer ? (
+                <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+                  {errors.servingsPerContainer}
                 </Text>
               ) : null}
 

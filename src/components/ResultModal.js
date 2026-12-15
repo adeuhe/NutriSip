@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GradeBadge, NutrientColumns } from './GradeDisplay';
+import { buildGradeSummary } from '../services/nutritionCalculator';
 import {
   getTheme,
   getGradeBadgeStyle,
@@ -19,13 +20,6 @@ import {
   HAIRLINE,
   formatDecimalId,
 } from '../theme';
-
-const GRADE_DESC = {
-  A: 'Sangat rendah gula, natrium, dan lemak.',
-  B: 'Komposisi gizi masih dalam batas moderat.',
-  C: 'Kadar gula atau natrium cukup tinggi, batasi porsi.',
-  D: 'Kadar gula, natrium, atau lemak sangat tinggi.',
-};
 
 export default function ResultModal({
   visible,
@@ -42,7 +36,9 @@ export default function ResultModal({
     sugar,
     sodium,
     fat,
+    servingSize,
     packageSize,
+    packageSizeAssumed = false,
     totalPackageSugar,
     dailySugarPercent,
     effectiveDailyLimit,
@@ -53,6 +49,15 @@ export default function ResultModal({
     score,
     personalizedAlerts = [],
   } = result;
+
+  const hasServingSize = Number.isFinite(Number(servingSize)) && Number(servingSize) > 0;
+  const hasPackageSize = Number.isFinite(Number(packageSize)) && Number(packageSize) > 0;
+  const dynamicSummary = buildGradeSummary({
+    overallGrade,
+    sugarLevel,
+    sodiumLevel,
+    fatLevel,
+  });
 
   const badge = getGradeBadgeStyle(overallGrade);
   const pillBg = isDarkMode ? badge.tintDark : badge.tintLight;
@@ -100,7 +105,7 @@ export default function ResultModal({
                   </View>
                 </View>
                 <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.xs }]}>
-                  {GRADE_DESC[overallGrade] || result.summary}
+                  {dynamicSummary || result.summary}
                 </Text>
               </View>
             </View>
@@ -136,9 +141,11 @@ export default function ResultModal({
 
             {/* 3 Nutrients with Level Bars */}
             <View style={[styles.nutrientsCard, { backgroundColor: t.bg, borderColor: t.border }]}>
-              <Text style={[TYPE.captionMedium, { color: t.muted }]}>
-                Rincian per 100 ml
-              </Text>
+              <View style={styles.nutrientsHeaderRow}>
+                <Text style={[TYPE.captionMedium, { color: t.muted }]}>
+                  Per 100 ml
+                </Text>
+              </View>
               <NutrientColumns
                 sugar={sugar}
                 sodium={sodium}
@@ -148,19 +155,46 @@ export default function ResultModal({
                 fatLevel={fatLevel}
                 isDarkMode={isDarkMode}
               />
+              {hasServingSize ? (
+                <View style={[styles.servingRowWrap, { borderTopColor: t.border }]}>
+                  <Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
+                    Per sajian ({servingSize} ml)
+                  </Text>
+                  <View style={styles.servingValuesRow}>
+                    <Text style={[TYPE.caption, { color: t.text, flex: 1 }]}>
+                      Gula {formatDecimalId((sugar * Number(servingSize)) / 100, 1)} g
+                    </Text>
+                    <Text style={[TYPE.caption, { color: t.text, flex: 1 }]}>
+                      Natrium {formatDecimalId((sodium * Number(servingSize)) / 100, 0)} mg
+                    </Text>
+                    <Text style={[TYPE.caption, { color: t.text, flex: 1 }]}>
+                      Lemak {formatDecimalId((fat * Number(servingSize)) / 100, 1)} g
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
             </View>
 
             {/* Whole Package Sugar vs Daily Limit */}
             {typeof totalPackageSugar === 'number' ? (
               <View style={[styles.packageCard, { backgroundColor: t.bg, borderColor: t.border }]}>
                 <Text style={[TYPE.subSemi, { color: t.text }]}>
-                  Total gula satu kemasan ({packageSize || 100} ml): {formatDecimalId(totalPackageSugar, 1)} g
+                  Total gula satu kemasan{hasPackageSize ? ` (${packageSize} ml)` : ''}: {formatDecimalId(totalPackageSugar, 1)} g
                 </Text>
+                {packageSizeAssumed ? (
+                  <Text style={[TYPE.caption, { color: t.gradeText.C, marginTop: 2 }]}>
+                    (asumsi 1 sajian per kemasan)
+                  </Text>
+                ) : null}
                 <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
                   Setara {formatDecimalId(dailySugarPercent ?? 0, 1)}% dari batas harian {effectiveDailyLimit || 50} g.
                 </Text>
               </View>
             ) : null}
+
+            <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.sm }]}>
+              Catatan: kriteria pemanis tidak diperiksa (penilaian hanya berdasarkan tabel nilai gizi).
+            </Text>
 
             <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.md }]}>
               Disclaimer: Informasi ini bersifat edukatif, bukan saran atau diagnosis medis. Pembacaan OCR dapat keliru; selalu periksa label fisik kemasan dan konsultasikan ke tenaga kesehatan bila memiliki diabetes atau hipertensi.
@@ -261,6 +295,21 @@ const styles = StyleSheet.create({
     borderWidth: HAIRLINE,
     padding: SPACE.md,
     marginBottom: SPACE.md,
+  },
+  nutrientsHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: SPACE.sm,
+  },
+  servingRowWrap: {
+    marginTop: SPACE.md,
+    paddingTop: SPACE.sm,
+    borderTopWidth: HAIRLINE,
+  },
+  servingValuesRow: {
+    flexDirection: 'row',
+    gap: SPACE.sm,
   },
   packageCard: {
     borderRadius: RADIUS.card,

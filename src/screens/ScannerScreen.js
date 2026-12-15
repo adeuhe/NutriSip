@@ -25,6 +25,34 @@ import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 const PRESET_BEVERAGE_SAMPLES = SEED_BEVERAGE_DATASET.slice(0, 4);
 
+function resolvePackageFields({ servingSize, servingsPerContainer = null, packageSize = null }) {
+  const sSize = Number(servingSize);
+  const sCount = Number(servingsPerContainer);
+  const hasServing = Number.isFinite(sSize) && sSize > 0;
+  const hasCount = servingsPerContainer !== null && servingsPerContainer !== undefined && Number.isFinite(sCount) && sCount > 0;
+
+  if (hasServing && hasCount) {
+    return {
+      servingsPerContainer: sCount,
+      packageSize: Number((sSize * sCount).toFixed(1)),
+      packageSizeAssumed: false,
+    };
+  }
+  const explicitPkg = Number(packageSize);
+  if (packageSize !== null && packageSize !== undefined && Number.isFinite(explicitPkg) && explicitPkg > 0) {
+    return {
+      servingsPerContainer: hasServing ? Number((explicitPkg / sSize).toFixed(2)) : null,
+      packageSize: explicitPkg,
+      packageSizeAssumed: false,
+    };
+  }
+  return {
+    servingsPerContainer: null,
+    packageSize: null,
+    packageSizeAssumed: true,
+  };
+}
+
 export default function ScannerScreen({ userProfile, isDarkMode = false, onScanSaved }) {
   const t = getTheme(isDarkMode);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -79,7 +107,9 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
     setOcrData({
       productName: '',
       servingSize: 250,
-      packageSize: 250,
+      servingsPerContainer: null,
+      packageSize: null,
+      packageSizeAssumed: true,
       sugar: 0,
       sodium: 0,
       fat: 0,
@@ -207,10 +237,15 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
   };
 
   const handleSelectPreset = preset => {
+    const pkgFields = resolvePackageFields({
+      servingSize: preset.servingSize,
+      servingsPerContainer: preset.servingsPerContainer ?? null,
+      packageSize: preset.packageSize ?? null,
+    });
     setOcrData({
       productName: preset.name,
       servingSize: preset.servingSize,
-      packageSize: preset.servingSize,
+      ...pkgFields,
       sugar: preset.sugar,
       sodium: preset.sodium,
       fat: preset.fat,
@@ -238,28 +273,41 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       if (cancelAnalysisRef.current) return;
 
       if (ocrResult.isTableVisible) {
+        const pkgFields = resolvePackageFields({
+          servingSize: ocrResult.servingSize,
+          servingsPerContainer: ocrResult.servingsPerContainer ?? null,
+        });
         setOcrData({
           ...ocrResult,
-          packageSize: ocrResult.servingSize,
+          ...pkgFields,
           source: 'ocr',
         });
       } else {
         const datasetMatch = await findBestDatasetMatch(ocrResult.productName);
         if (datasetMatch) {
           const matched = datasetMatch.item;
+          const pkgFields = resolvePackageFields({
+            servingSize: matched.servingSize,
+            servingsPerContainer: matched.servingsPerContainer ?? null,
+            packageSize: matched.packageSize ?? null,
+          });
           setOcrData({
             productName: matched.name,
             servingSize: matched.servingSize,
-            packageSize: matched.servingSize,
+            ...pkgFields,
             sugar: matched.sugar,
             sodium: matched.sodium,
             fat: matched.fat,
             source: 'dataset',
           });
         } else {
+          const pkgFields = resolvePackageFields({
+            servingSize: ocrResult.servingSize,
+            servingsPerContainer: ocrResult.servingsPerContainer ?? null,
+          });
           setOcrData({
             ...ocrResult,
-            packageSize: ocrResult.servingSize,
+            ...pkgFields,
             source: 'ocr',
           });
         }
@@ -317,7 +365,9 @@ export default function ScannerScreen({ userProfile, isDarkMode = false, onScanS
       ...calculated,
       productName: verifiedData.productName,
       servingSize: verifiedData.servingSize,
-      packageSize: verifiedData.packageSize,
+      servingsPerContainer: verifiedData.servingsPerContainer ?? null,
+      packageSize: calculated.packageSize,
+      packageSizeAssumed: Boolean(verifiedData.packageSizeAssumed),
     });
     setShowResultModal(true);
   };

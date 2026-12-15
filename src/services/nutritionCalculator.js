@@ -119,6 +119,53 @@ function computeMonotonicScore(finalGrade, sugarPer100, sodiumPer100, fatPer100)
   return Math.max(0, Math.min(39, Math.round(39 - pSugar - pSodium - pFat)));
 }
 
+const LEVEL_QUALIFIERS = {
+  A: 'sangat rendah',
+  B: 'rendah',
+  C: 'sedang',
+  D: 'tinggi',
+};
+
+/**
+ * Bangun ringkasan dinamis berdasarkan level per nutrisi.
+ * Untuk Grade C/D, hanya sebutkan nutrisi dengan level C atau D sebagai pemicu.
+ */
+export function buildGradeSummary({ overallGrade, sugarLevel, sodiumLevel, fatLevel }) {
+  const nutrients = [
+    { label: 'Gula', lower: 'gula', level: sugarLevel },
+    { label: 'Natrium', lower: 'natrium', level: sodiumLevel },
+    { label: 'Lemak total', lower: 'lemak total', level: fatLevel },
+  ];
+
+  if (overallGrade === 'A') {
+    return 'Sangat rendah gula, natrium, dan lemak total. Aman untuk hidrasi rutin.';
+  }
+
+  if (overallGrade === 'B') {
+    const bList = nutrients
+      .filter(n => n.level === 'B')
+      .map((n, idx) => `${idx === 0 ? n.label : n.lower} level B (${LEVEL_QUALIFIERS.B})`);
+    if (bList.length === 0) {
+      return 'Komposisi gizi masih dalam batas moderat yang dianjurkan.';
+    }
+    return `Komposisi moderat: ${bList.join(', ')}.`;
+  }
+
+  const triggers = nutrients
+    .filter(n => n.level === 'C' || n.level === 'D')
+    .map((n, idx) => `${idx === 0 ? n.label : n.lower} level ${n.level} (${LEVEL_QUALIFIERS[n.level]})`);
+
+  if (overallGrade === 'C') {
+    return triggers.length > 0
+      ? `Perhatikan porsi — pemicu: ${triggers.join(', ')}.`
+      : 'Perhatikan porsi: kandungan gizi perlu dibatasi.';
+  }
+
+  return triggers.length > 0
+    ? `Waspada tinggi — pemicu: ${triggers.join(', ')}.`
+    : 'Waspada tinggi: hindari konsumsi berlebihan.';
+}
+
 /**
  * 4. Hitung Nutri-Level Akhir Minuman & Skor (0 - 100)
  */
@@ -235,13 +282,11 @@ export function calculateNutriGrade({
     score,
     colorInfo: NUTRI_COLORS[finalGrade],
     personalizedAlerts,
-    summary:
-      finalGrade === 'A'
-        ? 'Pilihan Sangat Baik: Minuman sangat rendah gula, garam, dan lemak. Aman untuk hidrasi rutin.'
-        : finalGrade === 'B'
-          ? 'Pilihan Baik: Komposisi gizi minuman masih dalam batas moderat yang dianjurkan.'
-          : finalGrade === 'C'
-            ? 'Perhatikan Porsi: Minuman ini memiliki kadar gula atau natrium cukup tinggi.'
-            : 'Waspada Tinggi: Sangat tinggi gula! Hindari konsumsi berlebihan atau terlalu sering.',
+    summary: buildGradeSummary({
+      overallGrade: finalGrade,
+      sugarLevel: sugarLvl,
+      sodiumLevel: sodiumLvl,
+      fatLevel: fatLvl,
+    }),
   };
 }
