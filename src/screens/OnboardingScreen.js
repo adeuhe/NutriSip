@@ -44,6 +44,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
   const [gender, setGender] = useState('Laki-laki');
   const [selectedFocus, setSelectedFocus] = useState('umum');
   const [dailySugarLimit, setDailySugarLimit] = useState('50');
+  const [dailySodiumLimit, setDailySodiumLimit] = useState('2000');
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -77,6 +78,16 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
       }
     }
 
+    const sodiumRaw = dailySodiumLimit.trim();
+    if (!sodiumRaw || !/^\d+$/.test(sodiumRaw)) {
+      next.dailySodiumLimit = 'Batas natrium harian harus berupa angka (200–5000 mg).';
+    } else {
+      const parsedSodium = parseInt(sodiumRaw, 10);
+      if (parsedSodium < 200 || parsedSodium > 5000) {
+        next.dailySodiumLimit = 'Batas natrium harian harus antara 200 sampai 5000 mg.';
+      }
+    }
+
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -92,6 +103,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
       gender,
       healthFocus: selectedFocus,
       dailySugarLimit: parseInt(dailySugarLimit.trim(), 10),
+      dailySodiumLimit: parseInt(dailySodiumLimit.trim(), 10),
       createdAt: new Date().toISOString(),
       isConfigured: true,
     };
@@ -315,6 +327,42 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
             {errors.dailySugarLimit ? (
               <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
                 {errors.dailySugarLimit}
+              </Text>
+            ) : null}
+          </View>
+
+          {/* Batas Natrium Harian */}
+          <View style={styles.fieldGroup}>
+            <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+              Target batas natrium harian (mg)
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  color: t.text,
+                  backgroundColor: t.surface,
+                  borderColor: errors.dailySodiumLimit ? t.danger : t.border,
+                },
+              ]}
+              placeholder="2000"
+              placeholderTextColor={t.muted}
+              keyboardType="numeric"
+              value={dailySodiumLimit}
+              onChangeText={val => {
+                setDailySodiumLimit(val);
+                if (errors.dailySodiumLimit) setErrors(prev => ({ ...prev, dailySodiumLimit: null }));
+              }}
+              onBlur={validateFields}
+              returnKeyType="done"
+              accessibilityLabel="Target batas natrium harian dalam miligram"
+            />
+            <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.xs }]}>
+              Kemenkes RI menganjurkan batas maksimal 2000 mg natrium per hari.
+            </Text>
+            {errors.dailySodiumLimit ? (
+              <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                {errors.dailySodiumLimit}
               </Text>
             ) : null}
           </View>

@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  TextInput,
   Switch,
+  Animated,
 } from 'react-native';
 import { storageService } from '../services/storage';
 import { clearCustomDataset } from '../services/datasetMatcher';
@@ -17,6 +16,7 @@ import {
   exportOcrDiagnosticsReport,
 } from '../services/visionOcr';
 import { ConfirmDialog } from '../components/FeedbackUI';
+import { AnimatedTextInput } from '../components/ThemedViews';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
@@ -27,6 +27,29 @@ const FOCUS_MAP = {
   lemak: 'Rendah lemak dan kolesterol',
 };
 
+const HEALTH_OPTIONS = [
+  {
+    id: 'umum',
+    title: 'Pola sehat seimbang',
+    desc: 'Panduan umum untuk memantau asupan gula, natrium, dan lemak harian.',
+  },
+  {
+    id: 'diabetes',
+    title: 'Diabetes atau batasi gula',
+    desc: 'Menampilkan peringatan tegas saat kadar gula minuman berada di level C atau D.',
+  },
+  {
+    id: 'hipertensi',
+    title: 'Hipertensi atau batasi natrium',
+    desc: 'Memantau natrium (garam) tinggi pada minuman isotonik dan kemasan.',
+  },
+  {
+    id: 'lemak',
+    title: 'Rendah lemak dan kolesterol',
+    desc: 'Memberi tanda pada minuman tinggi lemak total seperti susu penuh dan krimer.',
+  },
+];
+
 export default function ProfileScreen({
   userProfile,
   isDarkMode = false,
@@ -34,12 +57,13 @@ export default function ProfileScreen({
   onResetProfile,
   onShowToast,
 }) {
-  const { colors: t } = useTheme(isDarkMode);
+  const { colors: t, staticColors } = useTheme(isDarkMode);
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(userProfile?.name || '');
   const [age, setAge] = useState(String(userProfile?.age || 21));
   const [healthFocus, setHealthFocus] = useState(userProfile?.healthFocus || 'umum');
   const [dailySugarLimit, setDailySugarLimit] = useState(String(userProfile?.dailySugarLimit || 50));
+  const [dailySodiumLimit, setDailySodiumLimit] = useState(String(userProfile?.dailySodiumLimit || 2000));
   const [geminiKey, setGeminiKey] = useState('');
   const [autoCalculateEnabled, setAutoCalculateEnabled] = useState(true);
   const [errors, setErrors] = useState({});
@@ -93,6 +117,13 @@ export default function ProfileScreen({
       if (parsedLimit < 5 || parsedLimit > 200) next.dailySugarLimit = 'Batas gula harus 5–200 g.';
     }
 
+    const sodiumTrim = dailySodiumLimit.trim();
+    if (!/^\d+$/.test(sodiumTrim)) next.dailySodiumLimit = 'Batas natrium harus berupa angka (200–5000 mg).';
+    else {
+      const parsedSodium = parseInt(sodiumTrim, 10);
+      if (parsedSodium < 200 || parsedSodium > 5000) next.dailySodiumLimit = 'Batas natrium harus 200–5000 mg.';
+    }
+
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -102,12 +133,14 @@ export default function ProfileScreen({
       age: parseInt(ageTrim, 10),
       healthFocus,
       dailySugarLimit: parseInt(limitTrim, 10),
+      dailySodiumLimit: parseInt(sodiumTrim, 10),
     };
 
     const ok = await storageService.saveUserProfile(updated);
     if (ok) {
       onProfileUpdated(updated);
       setIsEditing(false);
+      if (onShowToast) onShowToast('Profil diperbarui');
     }
   };
 
@@ -125,21 +158,21 @@ export default function ProfileScreen({
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: t.bg }]}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
+    <Animated.View style={[styles.container, { backgroundColor: t.bg }]}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
       <View style={styles.topRow}>
         <View style={styles.flex}>
-          <Text style={[TYPE.h1, { color: t.text }]}>Profil</Text>
-          <Text style={[TYPE.sub, { color: t.muted, marginTop: 2 }]}>
+          <Animated.Text style={[TYPE.h1, { color: t.text }]}>Profil</Animated.Text>
+          <Animated.Text style={[TYPE.sub, { color: t.muted, marginTop: 2 }]}>
             {userProfile?.name || 'Pengguna'}, {userProfile?.age || 21} tahun
-          </Text>
+          </Animated.Text>
         </View>
         <TouchableOpacity
-          style={[styles.outlineBtn, { backgroundColor: t.surface, borderColor: t.border }]}
           onPress={() => {
             setErrors({});
             setIsEditing(!isEditing);
@@ -147,22 +180,24 @@ export default function ProfileScreen({
           accessibilityRole="button"
           accessibilityLabel={isEditing ? 'Tutup ubah profil' : 'Ubah profil'}
         >
-          <Text style={[TYPE.subMedium, { color: t.brand }]}>
-            {isEditing ? 'Batal' : 'Ubah'}
-          </Text>
+          <Animated.View style={[styles.outlineBtn, { backgroundColor: t.surface, borderColor: t.border }]}>
+            <Animated.Text style={[TYPE.subMedium, { color: t.brand }]}>
+              {isEditing ? 'Batal' : 'Ubah'}
+            </Animated.Text>
+          </Animated.View>
         </TouchableOpacity>
       </View>
 
       {isEditing ? (
-        <View style={[styles.section, { borderTopColor: t.border }]}>
-          <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.md }]}>
+        <Animated.View style={[styles.section, { borderTopColor: t.border }]}>
+          <Animated.Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.md }]}>
             Ubah data profil
-          </Text>
+          </Animated.Text>
 
-          <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+          <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
             Nama panggilan
-          </Text>
-          <TextInput
+          </Animated.Text>
+          <AnimatedTextInput
             style={[
               styles.input,
               {
@@ -174,16 +209,16 @@ export default function ProfileScreen({
             value={name}
             onChangeText={setName}
             placeholder="Nama Anda"
-            placeholderTextColor={t.muted}
+            placeholderTextColor={staticColors.muted}
           />
           {errors.name ? (
-            <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>{errors.name}</Text>
+            <Animated.Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>{errors.name}</Animated.Text>
           ) : null}
 
-          <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+          <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
             Usia (tahun)
-          </Text>
-          <TextInput
+          </Animated.Text>
+          <AnimatedTextInput
             style={[
               styles.input,
               {
@@ -196,39 +231,44 @@ export default function ProfileScreen({
             onChangeText={setAge}
             keyboardType="numeric"
             placeholder="21"
-            placeholderTextColor={t.muted}
+            placeholderTextColor={staticColors.muted}
           />
           {errors.age ? (
-            <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>{errors.age}</Text>
+            <Animated.Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>{errors.age}</Animated.Text>
           ) : null}
 
-          <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+          <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
             Kondisi pantauan
-          </Text>
-          <View style={[styles.radioList, { borderTopColor: t.border }]}>
-            {Object.entries(FOCUS_MAP).map(([key, label]) => {
-              const selected = healthFocus === key;
+          </Animated.Text>
+          <Animated.View style={[styles.radioList, { borderTopColor: t.border }]}>
+            {HEALTH_OPTIONS.map(opt => {
+              const selected = healthFocus === opt.id;
               return (
                 <TouchableOpacity
-                  key={key}
-                  style={[styles.radioRow, { borderBottomColor: t.border }]}
-                  onPress={() => setHealthFocus(key)}
+                  key={opt.id}
+                  onPress={() => setHealthFocus(opt.id)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
+                  accessibilityLabel={`${opt.title}. ${opt.desc}`}
                 >
-                  <View style={[styles.radioOuter, { borderColor: selected ? t.brand : t.muted }]}>
-                    {selected ? <View style={[styles.radioInner, { backgroundColor: t.brand }]} /> : null}
-                  </View>
-                  <Text style={[TYPE.sub, { color: t.text }]}>{label}</Text>
+                  <Animated.View style={[styles.radioRow, { borderBottomColor: t.border }]}>
+                    <Animated.View style={[styles.radioOuter, { borderColor: selected ? t.brand : t.muted }]}>
+                      {selected ? <Animated.View style={[styles.radioInner, { backgroundColor: t.brand }]} /> : null}
+                    </Animated.View>
+                    <View style={styles.flex}>
+                      <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>{opt.title}</Animated.Text>
+                      <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>{opt.desc}</Animated.Text>
+                    </View>
+                  </Animated.View>
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </Animated.View>
 
-          <Text style={[TYPE.captionMedium, { color: t.text, marginTop: SPACE.md, marginBottom: SPACE.xs }]}>
-            Batas gula harian (g)
-          </Text>
-          <TextInput
+          <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginTop: SPACE.md, marginBottom: SPACE.xs }]}>
+            Target batas gula harian (g)
+          </Animated.Text>
+          <AnimatedTextInput
             style={[
               styles.input,
               {
@@ -241,72 +281,121 @@ export default function ProfileScreen({
             onChangeText={setDailySugarLimit}
             keyboardType="numeric"
             placeholder="50"
-            placeholderTextColor={t.muted}
+            placeholderTextColor={staticColors.muted}
+            accessibilityLabel="Target batas gula harian dalam gram"
           />
+          <Animated.Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
+            Kemenkes RI menganjurkan batas maksimal 50 g gula per hari.
+          </Animated.Text>
           {errors.dailySugarLimit ? (
-            <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+            <Animated.Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
               {errors.dailySugarLimit}
-            </Text>
+            </Animated.Text>
+          ) : null}
+
+          <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginTop: SPACE.xs, marginBottom: SPACE.xs }]}>
+            Target batas natrium harian (mg)
+          </Animated.Text>
+          <AnimatedTextInput
+            style={[
+              styles.input,
+              {
+                color: t.text,
+                backgroundColor: t.surface,
+                borderColor: errors.dailySodiumLimit ? t.danger : t.border,
+              },
+            ]}
+            value={dailySodiumLimit}
+            onChangeText={setDailySodiumLimit}
+            keyboardType="numeric"
+            placeholder="2000"
+            placeholderTextColor={staticColors.muted}
+            accessibilityLabel="Target batas natrium harian dalam miligram"
+          />
+          <Animated.Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
+            Kemenkes RI menganjurkan batas maksimal 2000 mg natrium per hari.
+          </Animated.Text>
+          {errors.dailySodiumLimit ? (
+            <Animated.Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+              {errors.dailySodiumLimit}
+            </Animated.Text>
           ) : null}
 
           <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: t.brand }]}
             onPress={handleSaveEdit}
             accessibilityRole="button"
             accessibilityLabel="Simpan profil"
           >
-            <Text style={[TYPE.subSemi, { color: t.onBrand }]}>Simpan profil</Text>
+            <Animated.View style={[styles.primaryBtn, { backgroundColor: t.brand }]}>
+              <Animated.Text style={[TYPE.subSemi, { color: t.onBrand }]}>Simpan profil</Animated.Text>
+            </Animated.View>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       ) : (
-        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-          <View style={[styles.infoRow, { borderBottomColor: t.border }]}>
-            <Text style={[TYPE.sub, { color: t.muted }]}>Kondisi pantauan</Text>
-            <Text style={[TYPE.subMedium, { color: t.brand }]}>
+        <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <Animated.View style={[styles.infoRow, { borderBottomColor: t.border }]}>
+            <Animated.Text style={[TYPE.sub, { color: t.muted }]}>Kondisi pantauan</Animated.Text>
+            <Animated.Text style={[TYPE.subMedium, { color: t.brand }]}>
               {FOCUS_MAP[userProfile?.healthFocus] || FOCUS_MAP.umum}
-            </Text>
-          </View>
-          <View style={[styles.infoRow, { borderBottomColor: t.border }]}>
-            <Text style={[TYPE.sub, { color: t.muted }]}>Target gula harian</Text>
-            <Text style={[TYPE.subMedium, { color: t.text }]}>
+            </Animated.Text>
+          </Animated.View>
+          <Animated.View style={[styles.infoRow, { borderBottomColor: t.border }]}>
+            <Animated.Text style={[TYPE.sub, { color: t.muted }]}>Target gula harian</Animated.Text>
+            <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>
               {userProfile?.dailySugarLimit || 50} g / hari
-            </Text>
-          </View>
+            </Animated.Text>
+          </Animated.View>
           <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-            <Text style={[TYPE.sub, { color: t.muted }]}>Batas natrium harian</Text>
-            <Text style={[TYPE.subMedium, { color: t.text }]}>2000 mg / hari</Text>
+            <Animated.Text style={[TYPE.sub, { color: t.muted }]}>Batas natrium harian</Animated.Text>
+            <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>
+              {userProfile?.dailySodiumLimit || 2000} mg / hari
+            </Animated.Text>
           </View>
-        </View>
+          <TouchableOpacity
+            onPress={() => {
+              setErrors({});
+              setIsEditing(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Sesuaikan target dan kondisi pantauan"
+            style={{ paddingTop: SPACE.xs, alignItems: 'flex-end' }}
+          >
+            <Animated.Text style={[TYPE.captionMedium, { color: t.brand }]}>
+              Sesuaikan target & kondisi ›
+            </Animated.Text>
+          </TouchableOpacity>
+        </Animated.View>
       )}
 
       {/* Gemini API Key */}
-      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-        <Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.xs }]}>
+      <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+        <Animated.Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.xs }]}>
           Kunci OCR otomatis (Gemini API Key)
-        </Text>
-        <Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
+        </Animated.Text>
+        <Animated.Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
           Opsional untuk membaca tabel nilai gizi dari foto. Disimpan aman di perangkat Anda.
-        </Text>
-        <TextInput
+        </Animated.Text>
+        <AnimatedTextInput
           style={[styles.input, { color: t.text, backgroundColor: t.bg, borderColor: t.border }]}
           value={geminiKey}
           onChangeText={setGeminiKey}
           placeholder="Tempel Gemini API Key (AIza...)"
-          placeholderTextColor={t.muted}
+          placeholderTextColor={staticColors.muted}
           secureTextEntry
           autoCapitalize="none"
           accessibilityLabel="Gemini API Key"
         />
         <TouchableOpacity
-          style={[styles.outlineBtnFull, { borderColor: t.brand }]}
           onPress={handleSaveGeminiKey}
           accessibilityRole="button"
           accessibilityLabel="Simpan API Key"
         >
-          <Text style={[TYPE.subMedium, { color: t.brand }]}>Simpan API Key</Text>
+          <Animated.View style={[styles.outlineBtnFull, { borderColor: t.brand }]}>
+            <Animated.Text style={[TYPE.subMedium, { color: t.brand }]}>Simpan API Key</Animated.Text>
+          </Animated.View>
         </TouchableOpacity>
 
-        <View
+        <Animated.View
           style={[
             styles.infoRow,
             {
@@ -319,62 +408,64 @@ export default function ProfileScreen({
           ]}
         >
           <View style={{ flex: 1, paddingRight: SPACE.sm }}>
-            <Text style={[TYPE.subSemi, { color: t.text }]}>Hitung otomatis bila AI yakin</Text>
-            <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+            <Animated.Text style={[TYPE.subSemi, { color: t.text }]}>Hitung otomatis bila AI yakin</Animated.Text>
+            <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
               Lewati form verifikasi saat 2× baca sama dan terkonfirmasi.
-            </Text>
+            </Animated.Text>
           </View>
           <Switch
             value={autoCalculateEnabled}
             onValueChange={handleToggleAutoCalculate}
             accessibilityLabel="Hitung otomatis bila AI yakin"
-            trackColor={{ false: t.border, true: t.brand }}
+            trackColor={{ false: staticColors.border, true: staticColors.brand }}
           />
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
 
       {/* Danger Zone */}
-      <View style={[styles.section, { borderTopColor: t.border }]}>
+      <Animated.View style={[styles.section, { borderTopColor: t.border }]}>
         <TouchableOpacity
-          style={[styles.outlineBtnFull, { borderColor: t.border, marginBottom: SPACE.sm }]}
           onPress={() => setConfirmReset(true)}
           accessibilityRole="button"
           accessibilityLabel="Reset profil"
         >
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Ulangi pengaturan profil</Text>
+          <Animated.View style={[styles.outlineBtnFull, { borderColor: t.border, marginBottom: SPACE.sm }]}>
+            <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Ulangi pengaturan profil</Animated.Text>
+          </Animated.View>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.outlineBtnFull, { borderColor: t.border, marginBottom: SPACE.sm }]}
           onPress={() => setConfirmClearCustom(true)}
           accessibilityRole="button"
           accessibilityLabel="Hapus data produk tersimpan"
         >
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Hapus data produk tersimpan</Text>
+          <Animated.View style={[styles.outlineBtnFull, { borderColor: t.border, marginBottom: SPACE.sm }]}>
+            <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Hapus data produk tersimpan</Animated.Text>
+          </Animated.View>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.dangerBtn, { borderColor: t.danger }]}
           onPress={() => setConfirmDeleteAll(true)}
           accessibilityRole="button"
           accessibilityLabel="Hapus semua data"
         >
-          <Text style={[TYPE.subMedium, { color: t.danger }]}>Hapus semua data saya</Text>
+          <Animated.View style={[styles.dangerBtn, { borderColor: t.danger }]}>
+            <Animated.Text style={[TYPE.subMedium, { color: t.danger }]}>Hapus semua data saya</Animated.Text>
+          </Animated.View>
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
       {showDiagnostics ? (
-        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-          <Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.xs }]}>
+        <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <Animated.Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.xs }]}>
             Diagnostik OCR
-          </Text>
-          <Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
+          </Animated.Text>
+          <Animated.Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
             {getLastOcrDiagnostics()
               ? `Terakhir: ${getLastOcrDiagnostics().analysisStatus} · ${getLastOcrDiagnostics().modelUsed} · ${getLastOcrDiagnostics().humanReason}`
               : 'Belum ada percobaan OCR pada sesi ini.'}
-          </Text>
+          </Animated.Text>
           <TouchableOpacity
-            style={[styles.outlineBtnFull, { borderColor: t.brand }]}
             onPress={async () => {
               const report = await exportOcrDiagnosticsReport();
               if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -385,9 +476,11 @@ export default function ProfileScreen({
             accessibilityRole="button"
             accessibilityLabel="Salin laporan diagnostik OCR"
           >
-            <Text style={[TYPE.subMedium, { color: t.brand }]}>Salin laporan</Text>
+            <Animated.View style={[styles.outlineBtnFull, { borderColor: t.brand }]}>
+              <Animated.Text style={[TYPE.subMedium, { color: t.brand }]}>Salin laporan</Animated.Text>
+            </Animated.View>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       ) : null}
 
       <TouchableOpacity
@@ -398,9 +491,9 @@ export default function ProfileScreen({
         }}
         activeOpacity={0.9}
       >
-        <Text style={[TYPE.caption, { color: t.muted, textAlign: 'center', marginTop: SPACE.sm }]}>
+        <Animated.Text style={[TYPE.caption, { color: t.muted, textAlign: 'center', marginTop: SPACE.sm }]}>
           NutriSip v1.0.0 · Penyimpanan lokal di perangkat
-        </Text>
+        </Animated.Text>
       </TouchableOpacity>
 
       <ConfirmDialog
@@ -438,7 +531,8 @@ export default function ProfileScreen({
         onCancel={() => setConfirmDeleteAll(false)}
         onConfirm={handleConfirmDeleteAll}
       />
-    </ScrollView>
+      </ScrollView>
+    </Animated.View>
   );
 }
 
