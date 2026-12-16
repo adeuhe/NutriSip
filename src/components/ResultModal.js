@@ -247,17 +247,15 @@ export default function ResultModal({
                       <Animated.Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
                         Total per kemasan ({packageSize} ml)
                       </Animated.Text>
-                      <View style={styles.servingValuesRow}>
-                        <Animated.Text style={[TYPE.caption, { color: t.text, flex: 1 }]}>
-                          Gula {formatDecimalId(totalPackageSugar, 1)} g
-                        </Animated.Text>
-                        <Animated.Text style={[TYPE.caption, { color: t.text, flex: 1 }]}>
-                          Natrium {formatDecimalId((sodium * Number(packageSize)) / 100, 0)} mg
-                        </Animated.Text>
-                        <Animated.Text style={[TYPE.caption, { color: t.text, flex: 1 }]}>
-                          Lemak {formatDecimalId((fat * Number(packageSize)) / 100, 1)} g
-                        </Animated.Text>
-                      </View>
+                      <NutrientColumns
+                        sugar={totalPackageSugar}
+                        sodium={(sodium * Number(packageSize)) / 100}
+                        fat={(fat * Number(packageSize)) / 100}
+                        sugarLevel={sugarLevel}
+                        sodiumLevel={sodiumLevel}
+                        fatLevel={fatLevel}
+                        isDarkMode={effectiveDark}
+                      />
                     </Animated.View>
                   ) : null}
                 </Animated.View>

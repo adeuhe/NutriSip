@@ -409,17 +409,15 @@ export default function HistoryScreen({
                             Total per kemasan ({pkgMl} ml)
                             {selectedItem.packageSizeAssumed ? ' · asumsi 1 sajian' : ''}
                           </Animated.Text>
-                          <View style={{ flexDirection: 'row', gap: SPACE.sm }}>
-                            <Animated.Text style={[TYPE.subMedium, { color: t.text, flex: 1 }]}>
-                              Gula {formatDecimalId(pkgSugar, 1)} g
-                            </Animated.Text>
-                            <Animated.Text style={[TYPE.subMedium, { color: t.text, flex: 1 }]}>
-                              Natrium {formatDecimalId(pkgSodium, 0)} mg
-                            </Animated.Text>
-                            <Animated.Text style={[TYPE.subMedium, { color: t.text, flex: 1 }]}>
-                              Lemak {formatDecimalId(pkgFat, 1)} g
-                            </Animated.Text>
-                          </View>
+                          <NutrientColumns
+                            sugar={pkgSugar}
+                            sodium={pkgSodium}
+                            fat={pkgFat}
+                            sugarLevel={selectedItem.sugarLevel}
+                            sodiumLevel={selectedItem.sodiumLevel}
+                            fatLevel={selectedItem.fatLevel}
+                            isDarkMode={effectiveDark}
+                          />
                         </Animated.View>
                       );
                     })()}
