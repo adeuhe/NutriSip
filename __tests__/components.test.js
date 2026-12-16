@@ -52,8 +52,37 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
       />
     );
     expect(screen.getAllByText('0').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Belum ada minuman yang disimpan hari ini/)).toBeTruthy();
+    expect(screen.getByText('Tren 7 hari terakhir')).toBeTruthy();
     expect(screen.queryByText(/NaN/)).toBeNull();
     expect(screen.queryByText(/undefined/)).toBeNull();
+  });
+
+  test('HomeScreen: menjumlahkan asupan gula hari ini berdasarkan tanggal lokal', async () => {
+    const todayIso = new Date().toISOString();
+    await render(
+      <HomeScreen
+        userProfile={{ name: 'Budi', healthFocus: 'umum', dailySugarLimit: 50 }}
+        scanHistory={[
+          {
+            id: 'today-1',
+            productName: 'Teh Manis',
+            timestamp: todayIso,
+            servingSize: 240,
+            packageSize: 360,
+            totalPackageSugar: 33,
+            sugar: 9.2,
+            sodium: 25,
+            fat: 0,
+            overallGrade: 'C',
+            score: 59,
+          },
+        ]}
+        onNavigateToScan={jest.fn()}
+      />
+    );
+    expect(screen.getByText('33,0 / 50 g')).toBeTruthy();
+    expect(screen.getByText(/66% dari target harian Anda/)).toBeTruthy();
   });
 
   test('VerificationModal: menerima koma desimal & nilai koreksi user dipakai untuk kalkulasi', async () => {
@@ -219,6 +248,74 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     expect(screen.getByText('200 produk · Nilai per 100 ml')).toBeTruthy();
     await fireEvent.press(screen.getByText('Grade D'));
     expect(screen.getByText('100 produk · Nilai per 100 ml')).toBeTruthy();
+  });
+
+  test('HistoryScreen: mengelompokkan per hari dengan total berbeda per tanggal dan tetap memakai total hari saat difilter', async () => {
+    const now = new Date();
+    const todayTs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10, 0, 0).toISOString();
+    const yesterdayTs = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0).toISOString();
+
+    const items = [
+      {
+        id: 'h-today-1',
+        productName: 'Minuman Hari Ini C',
+        timestamp: todayTs,
+        servingSize: 240,
+        packageSize: 360,
+        totalPackageSugar: 33,
+        sugar: 9.2,
+        sodium: 25,
+        fat: 0,
+        sugarLevel: 'C',
+        sodiumLevel: 'B',
+        fatLevel: 'A',
+        overallGrade: 'C',
+        score: 59,
+      },
+      {
+        id: 'h-today-2',
+        productName: 'Minuman Hari Ini A',
+        timestamp: todayTs,
+        servingSize: 250,
+        packageSize: 250,
+        totalPackageSugar: 0,
+        sugar: 0,
+        sodium: 1,
+        fat: 0,
+        sugarLevel: 'A',
+        sodiumLevel: 'A',
+        fatLevel: 'A',
+        overallGrade: 'A',
+        score: 100,
+      },
+      {
+        id: 'h-yesterday-1',
+        productName: 'Minuman Kemarin B',
+        timestamp: yesterdayTs,
+        servingSize: 200,
+        packageSize: 200,
+        totalPackageSugar: 8,
+        sugar: 4,
+        sodium: 10,
+        fat: 0,
+        sugarLevel: 'B',
+        sodiumLevel: 'B',
+        fatLevel: 'A',
+        overallGrade: 'B',
+        score: 82,
+      },
+    ];
+
+    await render(<HistoryScreen history={items} dailyLimit={50} onHistoryUpdated={jest.fn()} />);
+    expect(screen.getByText('Hari ini · 2 produk')).toBeTruthy();
+    expect(screen.getByText('33,0 / 50 g · 66%')).toBeTruthy();
+    expect(screen.getByText('Kemarin · 1 produk')).toBeTruthy();
+    expect(screen.getByText('8,0 / 50 g · 16%')).toBeTruthy();
+
+    // Filter Grade C: section Kemarin hilang, section Hari ini tetap menampilkan total semua item hari ini (33,0 g)
+    await fireEvent.press(screen.getByText('Grade C'));
+    expect(screen.queryByText('Kemarin · 1 produk')).toBeNull();
+    expect(screen.getByText('33,0 / 50 g · 66%')).toBeTruthy();
   });
 
   test('App: memuat tanpa console.error saat mode normal dan toggle tema', async () => {

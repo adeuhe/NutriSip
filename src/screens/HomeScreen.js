@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  AppState,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { getDailyTotals, getLocalDateKey } from '../services/dailyIntake';
 import {
   getTheme,
   GRADE_PALETTE,
@@ -31,6 +33,21 @@ export default function HomeScreen({
   onNavigateToScan,
 }) {
   const t = getTheme(isDarkMode);
+  const [, setForegroundTick] = useState(0);
+
+  useEffect(() => {
+    if (!AppState?.addEventListener) return undefined;
+    const sub = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') {
+        setForegroundTick(tick => tick + 1);
+      }
+    });
+    return () => sub?.remove?.();
+  }, []);
+
+  const nowDate = new Date();
+  const todayKey = getLocalDateKey(nowDate);
+
   const userName = userProfile?.name || 'Pengguna';
   const healthFocus = userProfile?.healthFocus || 'umum';
   const dailyLimit = Number(userProfile?.dailySugarLimit) > 0 ? Number(userProfile.dailySugarLimit) : 50;
@@ -47,15 +64,9 @@ export default function HomeScreen({
       ? safeHistory.reduce((acc, item) => acc + (Number(item.sugar) || 0), 0) / totalScans
       : 0;
 
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const todaySugar = safeHistory
-    .filter(item => typeof item.timestamp === 'string' && item.timestamp.slice(0, 10) === todayKey)
-    .reduce((acc, item) => {
-      const pkgSugar = Number(item.totalPackageSugar);
-      if (Number.isFinite(pkgSugar)) return acc + pkgSugar;
-      const size = Number(item.servingSize) > 0 ? Number(item.servingSize) : 100;
-      return acc + ((Number(item.sugar) || 0) * size) / 100;
-    }, 0);
+  const dailyTotals = getDailyTotals(safeHistory, 7, nowDate);
+  const todayEntry = dailyTotals.find(d => d.dateKey === todayKey) || dailyTotals[dailyTotals.length - 1];
+  const todaySugar = todayEntry ? todayEntry.totalSugar : 0;
 
   const rawPct = dailyLimit > 0 ? (todaySugar / dailyLimit) * 100 : 0;
   const clampedPct = Math.min(100, Math.max(0, rawPct));
@@ -101,8 +112,58 @@ export default function HomeScreen({
           <View style={[styles.fill, { width: `${clampedPct}%`, backgroundColor: barColor }]} />
         </View>
         <Text style={[TYPE.caption, { color: t.muted }]}>
-          {Math.round(rawPct)}% dari target harian Anda (anjuran Kemenkes maksimal 50 g/hari).
+          {todaySugar <= 0
+            ? 'Belum ada minuman yang disimpan hari ini. Pindai minuman untuk mulai mencatat.'
+            : `${Math.round(rawPct)}% dari target harian Anda (anjuran Kemenkes maksimal ${dailyLimit} g/hari).`}
         </Text>
+
+        {/* Mini-tren 7 hari terakhir */}
+        <View style={[styles.trendWrap, { borderTopColor: t.border }]}>
+          <Text style={[TYPE.small, { color: t.muted, marginBottom: SPACE.sm }]}>
+            Tren 7 hari terakhir
+          </Text>
+          <View style={styles.trendBarsRow}>
+            {dailyTotals.map(day => {
+              const dayPct = dailyLimit > 0 ? (day.totalSugar / dailyLimit) * 100 : 0;
+              const barPct = Math.min(100, Math.max(0, dayPct));
+              const dayColor =
+                dayPct >= 100
+                  ? GRADE_PALETTE.D.bg
+                  : dayPct >= 75
+                    ? GRADE_PALETTE.C.bg
+                    : day.isToday
+                      ? t.brand
+                      : t.muted;
+              return (
+                <View key={day.dateKey} style={styles.trendCol}>
+                  <View style={[styles.trendTrack, { backgroundColor: t.surfaceMuted }]}>
+                    <View
+                      style={[
+                        styles.trendFill,
+                        {
+                          height: day.totalSugar > 0 ? `${Math.max(8, barPct)}%` : '0%',
+                          backgroundColor: dayColor,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      TYPE.small,
+                      {
+                        color: day.isToday ? t.brand : t.muted,
+                        fontWeight: day.isToday ? '600' : '400',
+                        marginTop: 4,
+                      },
+                    ]}
+                  >
+                    {day.shortDayLabel}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
       </View>
 
       {/* Summary Card with A-D Distribution Bar */}
@@ -202,6 +263,32 @@ const styles = StyleSheet.create({
   },
   fill: {
     height: '100%',
+  },
+  trendWrap: {
+    marginTop: SPACE.md,
+    paddingTop: SPACE.md,
+    borderTopWidth: HAIRLINE,
+  },
+  trendBarsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: SPACE.xs,
+  },
+  trendCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  trendTrack: {
+    width: 14,
+    height: 36,
+    borderRadius: 3,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  trendFill: {
+    width: '100%',
+    borderRadius: 3,
   },
   statsRow: {
     flexDirection: 'row',

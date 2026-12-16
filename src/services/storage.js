@@ -12,14 +12,26 @@ const logDevError = (msg, err) => {
   }
 };
 
-// Contoh data awal sampel minuman (dari database Excel per 100 ml)
+function localDayIso(daysAgo, hour = 10, minute = 15) {
+  const now = new Date();
+  if (daysAgo === 0) {
+    const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+    if (candidate.getTime() <= now.getTime()) return candidate.toISOString();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.max(0, now.getHours() - 1), now.getMinutes(), 0, 0).toISOString();
+  }
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, minute, 0, 0).toISOString();
+}
+
+// Contoh data awal sampel minuman (hari ini, kemarin, 2 hari lalu dengan totalPackageSugar bervariasi)
 const INITIAL_BEVERAGE_HISTORY = [
   {
     id: 'sample-1',
     productName: 'Teh Melati Kemasan Botol (Rendah Gula)',
-    timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
+    timestamp: localDayIso(0, 9, 30),
     imageUri: null,
-    servingSize: 100,
+    servingSize: 250,
+    packageSize: 250,
+    totalPackageSugar: 0.8,
     sugar: 0.3,
     sodium: 17.0,
     fat: 0.2,
@@ -34,9 +46,11 @@ const INITIAL_BEVERAGE_HISTORY = [
   {
     id: 'sample-2',
     productName: 'Susu Kedelai UHT Murni',
-    timestamp: new Date(Date.now() - 86400000).toISOString(),
+    timestamp: localDayIso(1, 14, 20),
     imageUri: null,
-    servingSize: 100,
+    servingSize: 250,
+    packageSize: 250,
+    totalPackageSugar: 7.5,
     sugar: 3.0,
     sodium: 3.0,
     fat: 0.7,
@@ -51,9 +65,11 @@ const INITIAL_BEVERAGE_HISTORY = [
   {
     id: 'sample-3',
     productName: 'Kopi Susu Gula Aren Kaleng',
-    timestamp: new Date(Date.now() - 86400000 * 2).toISOString(),
+    timestamp: localDayIso(2, 16, 10),
     imageUri: null,
-    servingSize: 100,
+    servingSize: 240,
+    packageSize: 360,
+    totalPackageSugar: 28.8,
     sugar: 8.0,
     sodium: 100.0,
     fat: 2.0,

@@ -4,25 +4,29 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  FlatList,
+  SectionList,
   TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
+import { groupHistoryByDay, formatDayHeaderLabel } from '../services/dailyIntake';
 import { ConfirmDialog } from '../components/FeedbackUI';
 import { GradeBadge, NutrientColumns } from '../components/GradeDisplay';
 import {
   getTheme,
   getGradeBadgeStyle,
+  GRADE_PALETTE,
   TYPE,
   SPACE,
   RADIUS,
   HAIRLINE,
   formatDateId,
+  formatDecimalId,
 } from '../theme';
 
 export default function HistoryScreen({
   history,
+  dailyLimit = 50,
   isDarkMode = false,
   onHistoryUpdated,
   onDeleteItemWithUndo,
@@ -36,20 +40,39 @@ export default function HistoryScreen({
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const safeHistory = useMemo(() => (Array.isArray(history) ? history : []), [history]);
+  const effectiveLimit = Number(dailyLimit) > 0 ? Number(dailyLimit) : 50;
 
-  const filteredHistory = useMemo(() => {
+  const { sections, filteredCount } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = safeHistory.filter(item => {
-      if (selectedFilter !== 'ALL' && item.overallGrade !== selectedFilter) return false;
-      if (q && !(item.productName || '').toLowerCase().includes(q)) return false;
-      return true;
-    });
+    const dayGroups = groupHistoryByDay(safeHistory, effectiveLimit);
 
-    if (sortBy === 'lowestScore') {
-      return [...list].sort((a, b) => (Number(a.score) || 0) - (Number(b.score) || 0));
-    }
-    return list;
-  }, [safeHistory, selectedFilter, searchQuery, sortBy]);
+    const builtSections = dayGroups
+      .map(group => {
+        const filteredItems = group.items.filter(item => {
+          if (selectedFilter !== 'ALL' && item.overallGrade !== selectedFilter) return false;
+          if (q && !(item.productName || '').toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        const sortedItems =
+          sortBy === 'lowestScore'
+            ? [...filteredItems].sort((a, b) => (Number(a.score) || 0) - (Number(b.score) || 0))
+            : filteredItems;
+
+        return {
+          dateKey: group.dateKey,
+          title: formatDayHeaderLabel(group.dateKey),
+          totalCount: group.items.length,
+          totalSugar: group.totalSugar,
+          percentOfLimit: group.percentOfLimit,
+          data: sortedItems,
+        };
+      })
+      .filter(sec => sec.data.length > 0);
+
+    const totalVisible = builtSections.reduce((acc, sec) => acc + sec.data.length, 0);
+    return { sections: builtSections, filteredCount: totalVisible };
+  }, [safeHistory, effectiveLimit, selectedFilter, searchQuery, sortBy]);
 
   const handleConfirmClearAll = async () => {
     setConfirmClearAll(false);
@@ -120,7 +143,7 @@ export default function HistoryScreen({
         <Text style={[TYPE.h1, { color: t.text }]}>Riwayat</Text>
         <View style={styles.subRow}>
           <Text style={[TYPE.caption, { color: t.muted }]}>
-            {filteredHistory.length} produk · Nilai per 100 ml
+            {filteredCount} produk · Nilai per 100 ml
           </Text>
           {safeHistory.length > 0 ? (
             <TouchableOpacity
@@ -192,10 +215,35 @@ export default function HistoryScreen({
         })}
       </View>
 
-      <FlatList
-        data={filteredHistory}
+      <SectionList
+        sections={sections}
         keyExtractor={item => item.id}
         renderItem={renderItem}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => {
+          const pct = Math.min(100, Math.max(0, section.percentOfLimit));
+          const barColor =
+            section.percentOfLimit >= 100
+              ? GRADE_PALETTE.D.bg
+              : section.percentOfLimit >= 75
+                ? GRADE_PALETTE.C.bg
+                : t.brand;
+          return (
+            <View style={[styles.sectionHeader, { backgroundColor: t.bg }]}>
+              <View style={styles.sectionTopRow}>
+                <Text style={[TYPE.subSemi, { color: t.text }]}>
+                  {section.title} · {section.totalCount} produk
+                </Text>
+                <Text style={[TYPE.captionMedium, { color: t.text }]}>
+                  {formatDecimalId(section.totalSugar, 1)} / {effectiveLimit} g · {Math.round(section.percentOfLimit)}%
+                </Text>
+              </View>
+              <View style={[styles.sectionTrack, { backgroundColor: t.surfaceMuted }]}>
+                <View style={[styles.sectionFill, { width: `${pct}%`, backgroundColor: barColor }]} />
+              </View>
+            </View>
+          );
+        }}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
@@ -291,6 +339,25 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: SPACE.screen,
     paddingBottom: 32,
+  },
+  sectionHeader: {
+    paddingTop: SPACE.sm,
+    paddingBottom: SPACE.sm,
+  },
+  sectionTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: SPACE.sm,
+    marginBottom: SPACE.xs,
+  },
+  sectionTrack: {
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  sectionFill: {
+    height: '100%',
   },
   card: {
     borderRadius: RADIUS.card,

@@ -182,6 +182,7 @@ export default function App() {
         return (
           <HistoryScreen
             history={scanHistory}
+            dailyLimit={userProfile?.dailySugarLimit}
             isDarkMode={isDarkMode}
             onHistoryUpdated={handleHistoryUpdated}
             onDeleteItemWithUndo={handleDeleteHistoryItem}
