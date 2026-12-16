@@ -9,7 +9,12 @@ import {
 } from 'react-native';
 import { storageService } from '../services/storage';
 import { clearCustomDataset } from '../services/datasetMatcher';
-import { getGeminiApiKey, saveGeminiApiKey } from '../services/visionOcr';
+import {
+  getGeminiApiKey,
+  saveGeminiApiKey,
+  getLastOcrDiagnostics,
+  exportOcrDiagnosticsReport,
+} from '../services/visionOcr';
 import { ConfirmDialog } from '../components/FeedbackUI';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
@@ -39,6 +44,8 @@ export default function ProfileScreen({
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClearCustom, setConfirmClearCustom] = useState(false);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(typeof __DEV__ !== 'undefined' && __DEV__);
+  const [devTapCount, setDevTapCount] = useState(0);
 
   useEffect(() => {
     getGeminiApiKey().then(key => {
@@ -317,9 +324,45 @@ export default function ProfileScreen({
         </TouchableOpacity>
       </View>
 
-      <Text style={[TYPE.caption, { color: t.muted, textAlign: 'center', marginTop: SPACE.sm }]}>
-        NutriSip v1.0.0 · Penyimpanan lokal di perangkat
-      </Text>
+      {showDiagnostics ? (
+        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.xs }]}>
+            Diagnostik OCR
+          </Text>
+          <Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.sm }]}>
+            {getLastOcrDiagnostics()
+              ? `Terakhir: ${getLastOcrDiagnostics().analysisStatus} · ${getLastOcrDiagnostics().modelUsed} · ${getLastOcrDiagnostics().humanReason}`
+              : 'Belum ada percobaan OCR pada sesi ini.'}
+          </Text>
+          <TouchableOpacity
+            style={[styles.outlineBtnFull, { borderColor: t.brand }]}
+            onPress={async () => {
+              const report = await exportOcrDiagnosticsReport();
+              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(report).catch(() => {});
+              }
+              if (onShowToast) onShowToast('Laporan diagnostik siap disalin');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Salin laporan diagnostik OCR"
+          >
+            <Text style={[TYPE.subMedium, { color: t.brand }]}>Salin laporan</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      <TouchableOpacity
+        onPress={() => {
+          const next = devTapCount + 1;
+          setDevTapCount(next);
+          if (next >= 3) setShowDiagnostics(true);
+        }}
+        activeOpacity={0.9}
+      >
+        <Text style={[TYPE.caption, { color: t.muted, textAlign: 'center', marginTop: SPACE.sm }]}>
+          NutriSip v1.0.0 · Penyimpanan lokal di perangkat
+        </Text>
+      </TouchableOpacity>
 
       <ConfirmDialog
         visible={confirmReset}

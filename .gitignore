@@ -40,3 +40,9 @@ coverage/
 # generated native folders
 /ios
 /android
+
+# local OCR golden test photos (never commit real product photos)
+__tests__/fixtures/ocr/golden/**/*.jpg
+__tests__/fixtures/ocr/golden/**/*.jpeg
+__tests__/fixtures/ocr/golden/**/*.png
+__tests__/fixtures/ocr/golden/**/*.webp

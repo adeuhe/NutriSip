@@ -31,6 +31,7 @@ export default function VerificationModal({
   previewImageUri = null,
   isDarkMode = false,
   onClose,
+  onRetakePhoto,
   onConfirmCalculation,
 }) {
   const { colors: t, staticColors } = useTheme(isDarkMode);
@@ -59,11 +60,13 @@ export default function VerificationModal({
   const [prevSyncKey, setPrevSyncKey] = useState(null);
   const [errors, setErrors] = useState({});
   const [focusedField, setFocusedField] = useState(null);
+  const [confirmedUnverified, setConfirmedUnverified] = useState({});
 
   const syncKey = visible ? JSON.stringify(initialData || {}) : null;
   if (visible && syncKey !== prevSyncKey) {
     setPrevSyncKey(syncKey);
     setErrors({});
+    setConfirmedUnverified({});
     if (initialData) {
       const initServing = parseStrictInput(initialData.servingSize);
       const initCount = parseStrictInput(initialData.servingsPerContainer);
@@ -207,12 +210,32 @@ export default function VerificationModal({
 
   const parsedServing = parseStrictInput(servingSize);
   const parsedSugar = parseStrictInput(sugar);
+  const fieldDetails = initialData?.fieldDetails || {};
+  const isUnverifiedField = key =>
+    fieldDetails[key]?.tier === 'UNVERIFIED' && !confirmedUnverified[key];
+
+  const unverifiedPending = ['servingSize', 'sugar', 'sodium', 'fat'].some(isUnverifiedField);
+
   const canSubmit =
+    !unverifiedPending &&
     Boolean(productName.trim()) &&
     Boolean(servingSize.trim()) &&
     Boolean(sugar.trim()) &&
     Boolean(sodium.trim()) &&
     Boolean(fat.trim());
+
+  const FIELD_LABELS = {
+    servingSize: 'takaran saji',
+    sugar: 'gula',
+    sodium: 'natrium',
+    fat: 'lemak total',
+  };
+  const readableNames = ['servingSize', 'sugar', 'sodium', 'fat']
+    .filter(k => initialData?.[k] !== null && initialData?.[k] !== undefined)
+    .map(k => FIELD_LABELS[k]);
+  const missingNames = ['servingSize', 'sugar', 'sodium', 'fat']
+    .filter(k => initialData?.[k] === null || initialData?.[k] === undefined)
+    .map(k => FIELD_LABELS[k]);
   const suspiciousServing = Number.isFinite(parsedServing) && parsedServing > 0 && parsedServing < 50;
   const suspiciousSugar = Number.isFinite(parsedSugar) && parsedSugar > 60;
 
@@ -247,11 +270,30 @@ export default function VerificationModal({
                 {initialData?.source === 'dataset'
                   ? 'Nilai referensi, bukan dari foto Anda. Ubah jika berbeda dengan kemasan Anda.'
                   : initialData?.source === 'ocr_incomplete'
-                    ? 'Sebagian angka tidak terbaca di foto. Lengkapi kolom kosong sesuai label.'
+                    ? `Terbaca: ${readableNames.join(', ') || '-'}. Tidak terlihat: ${missingNames.join(', ') || '-'}. Foto bagian yang terpotong atau isi manual.`
                     : initialData?.source === 'ocr'
                       ? 'Hasil baca otomatis. Periksa sebelum menghitung grade.'
                       : 'Masukkan nilai gizi per takaran saji dari label kemasan.'}
               </Animated.Text>
+
+              {initialData?.source === 'ocr_incomplete' && onRetakePhoto ? (
+                <TouchableOpacity
+                  onPress={onRetakePhoto}
+                  style={{ marginBottom: SPACE.sm }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Foto ulang"
+                >
+                  <Animated.Text style={[TYPE.captionMedium, { color: t.brand }]}>
+                    Foto ulang
+                  </Animated.Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {initialData?.crossCheckWarning ? (
+                <Animated.Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
+                  {initialData.crossCheckWarning}
+                </Animated.Text>
+              ) : null}
 
               <ScrollView
                 style={styles.scroll}
@@ -426,6 +468,21 @@ export default function VerificationModal({
                     <View style={styles.flex}>
                       <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Gula (g)</Animated.Text>
                       <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Animated.Text>
+                      {fieldDetails.sugar?.rawLine ? (
+                        <Animated.Text style={[TYPE.small, { color: t.muted, marginTop: 2 }]}>
+                          Dibaca dari: {fieldDetails.sugar.rawLine}
+                        </Animated.Text>
+                      ) : null}
+                      {isUnverifiedField('sugar') ? (
+                        <TouchableOpacity
+                          onPress={() => setConfirmedUnverified(prev => ({ ...prev, sugar: true }))}
+                          accessibilityRole="button"
+                        >
+                          <Animated.Text style={[TYPE.small, { color: t.gradeText.C, marginTop: 2 }]}>
+                            Periksa angka ini · Ketuk untuk konfirmasi
+                          </Animated.Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                     <AnimatedTextInput
                       style={[
@@ -437,13 +494,16 @@ export default function VerificationModal({
                             ? t.danger
                             : focusedField === 'sugar'
                               ? t.brand
-                              : suspiciousSugar
+                              : suspiciousSugar || isUnverifiedField('sugar')
                                 ? t.gradeText.C
                                 : t.border,
                         },
                       ]}
                       value={sugar}
-                      onChangeText={setSugar}
+                      onChangeText={val => {
+                        setSugar(val);
+                        setConfirmedUnverified(prev => ({ ...prev, sugar: true }));
+                      }}
                       onFocus={() => setFocusedField('sugar')}
                       onBlur={() => {
                         setFocusedField(null);
@@ -469,6 +529,21 @@ export default function VerificationModal({
                     <View style={styles.flex}>
                       <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Natrium (mg)</Animated.Text>
                       <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Kadar garam per saji</Animated.Text>
+                      {fieldDetails.sodium?.rawLine ? (
+                        <Animated.Text style={[TYPE.small, { color: t.muted, marginTop: 2 }]}>
+                          Dibaca dari: {fieldDetails.sodium.rawLine}
+                        </Animated.Text>
+                      ) : null}
+                      {isUnverifiedField('sodium') ? (
+                        <TouchableOpacity
+                          onPress={() => setConfirmedUnverified(prev => ({ ...prev, sodium: true }))}
+                          accessibilityRole="button"
+                        >
+                          <Animated.Text style={[TYPE.small, { color: t.gradeText.C, marginTop: 2 }]}>
+                            Periksa angka ini · Ketuk untuk konfirmasi
+                          </Animated.Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                     <AnimatedTextInput
                       style={[
@@ -480,11 +555,16 @@ export default function VerificationModal({
                             ? t.danger
                             : focusedField === 'sodium'
                               ? t.brand
-                              : t.border,
+                              : isUnverifiedField('sodium')
+                                ? t.gradeText.C
+                                : t.border,
                         },
                       ]}
                       value={sodium}
-                      onChangeText={setSodium}
+                      onChangeText={val => {
+                        setSodium(val);
+                        setConfirmedUnverified(prev => ({ ...prev, sodium: true }));
+                      }}
                       onFocus={() => setFocusedField('sodium')}
                       onBlur={() => {
                         setFocusedField(null);
@@ -506,6 +586,21 @@ export default function VerificationModal({
                     <View style={styles.flex}>
                       <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Lemak total (g)</Animated.Text>
                       <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Animated.Text>
+                      {fieldDetails.fat?.rawLine ? (
+                        <Animated.Text style={[TYPE.small, { color: t.muted, marginTop: 2 }]}>
+                          Dibaca dari: {fieldDetails.fat.rawLine}
+                        </Animated.Text>
+                      ) : null}
+                      {isUnverifiedField('fat') ? (
+                        <TouchableOpacity
+                          onPress={() => setConfirmedUnverified(prev => ({ ...prev, fat: true }))}
+                          accessibilityRole="button"
+                        >
+                          <Animated.Text style={[TYPE.small, { color: t.gradeText.C, marginTop: 2 }]}>
+                            Periksa angka ini · Ketuk untuk konfirmasi
+                          </Animated.Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                     <AnimatedTextInput
                       style={[
@@ -517,11 +612,16 @@ export default function VerificationModal({
                             ? t.danger
                             : focusedField === 'fat'
                               ? t.brand
-                              : t.border,
+                              : isUnverifiedField('fat')
+                                ? t.gradeText.C
+                                : t.border,
                         },
                       ]}
                       value={fat}
-                      onChangeText={setFat}
+                      onChangeText={val => {
+                        setFat(val);
+                        setConfirmedUnverified(prev => ({ ...prev, fat: true }));
+                      }}
                       onFocus={() => setFocusedField('fat')}
                       onBlur={() => {
                         setFocusedField(null);

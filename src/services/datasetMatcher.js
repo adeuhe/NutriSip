@@ -218,3 +218,36 @@ export async function clearCustomDataset() {
   }
 }
 
+/**
+ * Pemeriksa silang dengan dataset (HANYA sebagai pemeriksa, TIDAK pernah mengisi atau menimpa nilai).
+ * Mengembalikan { matchedName, warnings } bila nama cocok >= 0.85 dan selisih > 25%.
+ */
+export async function crossCheckWithDataset({ productName, servingSize, sugar, sodium, fat }) {
+  const match = await findBestDatasetMatch(productName);
+  if (!match || match.confidence < 0.85) return null;
+
+  const size = Number(servingSize);
+  if (!Number.isFinite(size) || size <= 0) return null;
+  const ratio = 100 / size;
+  const ref = match.item;
+  const warnings = [];
+
+  const checks = [
+    { label: 'Gula', val: sugar, refVal: ref.sugar },
+    { label: 'Natrium', val: sodium, refVal: ref.sodium },
+    { label: 'Lemak', val: fat, refVal: ref.fat },
+  ];
+  for (const c of checks) {
+    if (c.val === null || c.val === undefined || !Number.isFinite(Number(c.val))) continue;
+    const per100 = Number(c.val) * ratio;
+    const base = Math.max(1, Number(c.refVal) || 0);
+    if (Math.abs(per100 - Number(c.refVal)) / base > 0.25) {
+      warnings.push(c.label);
+    }
+  }
+
+  return warnings.length > 0
+    ? { matchedName: ref.name, warnings }
+    : null;
+}
+

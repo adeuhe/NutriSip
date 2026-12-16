@@ -18,8 +18,8 @@ import WebCameraModal from '../components/WebCameraModal';
 import { ConfirmDialog } from '../components/FeedbackUI';
 import { calculateNutriGrade } from '../services/nutritionCalculator';
 import { storageService } from '../services/storage';
-import { extractNutritionFromImage } from '../services/visionOcr';
-import { saveToCustomDataset } from '../services/datasetMatcher';
+import { extractNutritionFromImage, saveOcrCorrection } from '../services/visionOcr';
+import { saveToCustomDataset, crossCheckWithDataset } from '../services/datasetMatcher';
 import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
@@ -65,7 +65,9 @@ export default function ScannerScreen({
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedImageBase64, setSelectedImageBase64] = useState(null);
   const [selectedImageMimeType, setSelectedImageMimeType] = useState('image/jpeg');
+  const [selectedImageDims, setSelectedImageDims] = useState({ width: null, height: null });
   const [analyzing, setAnalyzing] = useState(false);
+  const [analysisAttempt, setAnalysisAttempt] = useState(1);
   const [showWebCamera, setShowWebCamera] = useState(false);
   const cancelAnalysisRef = useRef(false);
   const isMountedRef = useRef(true);
@@ -103,6 +105,7 @@ export default function ScannerScreen({
           setSelectedImage(asset.uri);
           setSelectedImageBase64(asset.base64 || null);
           setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
+          setSelectedImageDims({ width: asset.width || null, height: asset.height || null });
         }
       })
       .catch(() => {});
@@ -115,11 +118,13 @@ export default function ScannerScreen({
   const resetScannerState = () => {
     setSelectedImage(null);
     setSelectedImageBase64(null);
+    setSelectedImageDims({ width: null, height: null });
     setOcrData(null);
     setCalculationResult(null);
     setShowVerificationModal(false);
     setShowResultModal(false);
     setAnalyzing(false);
+    setAnalysisAttempt(1);
     cancelAnalysisRef.current = false;
   };
 
@@ -199,6 +204,7 @@ export default function ScannerScreen({
           setSelectedImage(asset.uri);
           setSelectedImageBase64(asset.base64 || null);
           setSelectedImageMimeType(asset.mimeType || 'image/jpeg');
+          setSelectedImageDims({ width: asset.width || null, height: asset.height || null });
         }
       } catch {
         openInfoDialog(
@@ -329,16 +335,25 @@ export default function ScannerScreen({
 
     if (analyzing || showVerificationModal) return;
     cancelAnalysisRef.current = false;
+    setAnalysisAttempt(1);
     setAnalyzing(true);
     try {
       const ocrResult = await extractNutritionFromImage({
+        uri: selectedImage,
         base64: selectedImageBase64,
         mimeType: selectedImageMimeType,
+        width: selectedImageDims.width,
+        height: selectedImageDims.height,
+        onProgress: ({ attempt }) => {
+          if (isMountedRef.current && !cancelAnalysisRef.current) {
+            setAnalysisAttempt(attempt);
+          }
+        },
       });
-      if (cancelAnalysisRef.current) return;
+      if (cancelAnalysisRef.current || !isMountedRef.current) return;
 
       if (ocrResult.analysisStatus === 'NO_TABLE') {
-        askManualEntry();
+        askManualEntry({ detail: ocrResult.diagnostics?.humanReason || '' });
         return;
       }
 
@@ -348,6 +363,16 @@ export default function ScannerScreen({
         servingsPerContainer: fields.servingsPerContainer ?? null,
       });
 
+      const crossCheck = ocrResult.productName
+        ? await crossCheckWithDataset({
+            productName: ocrResult.productName,
+            servingSize: fields.servingSize,
+            sugar: fields.sugar,
+            sodium: fields.sodium,
+            fat: fields.fat,
+          })
+        : null;
+
       setOcrData({
         productName: ocrResult.productName || '',
         servingSize: fields.servingSize,
@@ -355,7 +380,13 @@ export default function ScannerScreen({
         sugar: fields.sugar,
         sodium: fields.sodium,
         fat: fields.fat,
+        fieldDetails: ocrResult.fieldDetails || null,
+        cropped: Boolean(ocrResult.cropped),
+        croppedNote: ocrResult.croppedNote || null,
         rejectedFields: ocrResult.rejectedFields || [],
+        crossCheckWarning: crossCheck
+          ? `Berbeda dari data referensi (${crossCheck.matchedName}) pada: ${crossCheck.warnings.join(', ')} — periksa label.`
+          : null,
         source: ocrResult.analysisStatus === 'INCOMPLETE' ? 'ocr_incomplete' : 'ocr',
       });
       setShowVerificationModal(true);
@@ -373,9 +404,25 @@ export default function ScannerScreen({
 
   const handleConfirmCalculation = async verifiedData => {
     setShowVerificationModal(false);
+    const src = verifiedData.source || ocrData?.source || 'manual';
+    if (src === 'ocr' || src === 'ocr_incomplete') {
+      const details = ocrData?.fieldDetails || {};
+      for (const key of ['servingSize', 'sugar', 'sodium', 'fat']) {
+        const ocrVal = ocrData?.[key] ?? null;
+        const userVal = verifiedData[key];
+        if (ocrVal === null || Math.abs(Number(ocrVal) - Number(userVal)) > 0.001) {
+          saveOcrCorrection({
+            field: key,
+            ocrValue: ocrVal,
+            userValue: userVal,
+            rawLine: details[key]?.rawLine || null,
+          });
+        }
+      }
+    }
     await saveToCustomDataset({
       ...verifiedData,
-      source: verifiedData.source || ocrData?.source || 'manual',
+      source: src,
     });
 
     const calculated = calculateNutriGrade({
@@ -510,7 +557,9 @@ export default function ScannerScreen({
         {analyzing ? (
           <Animated.View style={[styles.loadingRow, { borderColor: t.border, backgroundColor: t.surface }]}>
             <ActivityIndicator size="small" color={staticColors.brand} />
-            <Animated.Text style={[TYPE.sub, { color: t.text, flex: 1 }]}>Membaca tabel gizi...</Animated.Text>
+            <Animated.Text style={[TYPE.sub, { color: t.text, flex: 1 }]}>
+              {analysisAttempt === 2 ? 'Membaca tabel gizi… (percobaan 2/2)' : 'Membaca tabel gizi...'}
+            </Animated.Text>
             <TouchableOpacity
               onPress={() => {
                 cancelAnalysisRef.current = true;
@@ -574,6 +623,9 @@ export default function ScannerScreen({
         previewImageUri={selectedImage}
         isDarkMode={isDarkMode}
         onClose={() => setShowVerificationModal(false)}
+        onRetakePhoto={() => {
+          resetScannerState();
+        }}
         onConfirmCalculation={handleConfirmCalculation}
       />
 
