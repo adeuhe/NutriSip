@@ -249,9 +249,9 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     }));
 
     await render(<HistoryScreen history={items} onHistoryUpdated={jest.fn()} />);
-    expect(screen.getByText('200 produk · Nilai per 100 ml')).toBeTruthy();
+    expect(screen.getByText('200 produk · Total per kemasan')).toBeTruthy();
     await fireEvent.press(screen.getByText('Grade D'));
-    expect(screen.getByText('100 produk · Nilai per 100 ml')).toBeTruthy();
+    expect(screen.getByText('100 produk · Total per kemasan')).toBeTruthy();
   });
 
   test('HistoryScreen: mengelompokkan per hari dengan total berbeda per tanggal dan tetap memakai total hari saat difilter', async () => {

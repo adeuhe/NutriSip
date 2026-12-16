@@ -90,6 +90,13 @@ export default function HistoryScreen({
     const badge = getGradeBadgeStyle(item.overallGrade);
     const pillBg = effectiveDark ? badge.tintDark : badge.tintLight;
     const pillText = t.gradeText[item.overallGrade] || t.text;
+    const pkgMl = Number(item.packageSize) || Number(item.servingSize) || 100;
+    const pkgSugar =
+      typeof item.totalPackageSugar === 'number'
+        ? item.totalPackageSugar
+        : ((Number(item.sugar) || 0) * pkgMl) / 100;
+    const pkgSodium = ((Number(item.sodium) || 0) * pkgMl) / 100;
+    const pkgFat = ((Number(item.fat) || 0) * pkgMl) / 100;
 
     return (
       <TouchableOpacity
@@ -107,7 +114,7 @@ export default function HistoryScreen({
                 {item.productName}
               </Animated.Text>
               <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
-                {formatDateId(item.timestamp)}
+                {formatDateId(item.timestamp)} · {pkgMl} ml
                 {item.configVersion ? ` · Konfig v${item.configVersion}` : ''}
                 {item.imageUri ? ' · Ada foto' : ''}
               </Animated.Text>
@@ -137,9 +144,9 @@ export default function HistoryScreen({
           </View>
 
           <NutrientColumns
-            sugar={item.sugar}
-            sodium={item.sodium}
-            fat={item.fat}
+            sugar={pkgSugar}
+            sodium={pkgSodium}
+            fat={pkgFat}
             sugarLevel={item.sugarLevel}
             sodiumLevel={item.sodiumLevel}
             fatLevel={item.fatLevel}
@@ -161,7 +168,7 @@ export default function HistoryScreen({
         <Animated.Text style={[TYPE.h1, { color: t.text }]}>Riwayat</Animated.Text>
         <View style={styles.subRow}>
           <Animated.Text style={[TYPE.caption, { color: t.muted }]}>
-            {filteredCount} produk · Nilai per 100 ml
+            {filteredCount} produk · Total per kemasan
           </Animated.Text>
           {safeHistory.length > 0 ? (
             <TouchableOpacity
@@ -369,27 +376,8 @@ export default function HistoryScreen({
                   </Animated.View>
 
                   <Animated.View style={[styles.detailNutrients, { backgroundColor: t.bg, borderColor: t.border }]}>
-                    <Animated.Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
-                      Nilai per 100 ml
-                    </Animated.Text>
-                    <NutrientColumns
-                      sugar={selectedItem.sugar}
-                      sodium={selectedItem.sodium}
-                      fat={selectedItem.fat}
-                      sugarLevel={selectedItem.sugarLevel}
-                      sodiumLevel={selectedItem.sodiumLevel}
-                      fatLevel={selectedItem.fatLevel}
-                      isDarkMode={effectiveDark}
-                    />
-                    {Number(selectedItem.servingSize) > 0 ? (
-                      <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.sm }]}>
-                        Takaran saji: {selectedItem.servingSize} ml
-                        {selectedItem.packageSize ? ` · Volume kemasan: ${selectedItem.packageSize} ml` : ''}
-                      </Animated.Text>
-                    ) : null}
                     {(() => {
-                      const pkgMl = Number(selectedItem.packageSize) || Number(selectedItem.servingSize) || 0;
-                      if (pkgMl <= 0) return null;
+                      const pkgMl = Number(selectedItem.packageSize) || Number(selectedItem.servingSize) || 100;
                       const pkgSugar =
                         typeof selectedItem.totalPackageSugar === 'number'
                           ? selectedItem.totalPackageSugar
@@ -397,14 +385,7 @@ export default function HistoryScreen({
                       const pkgSodium = ((Number(selectedItem.sodium) || 0) * pkgMl) / 100;
                       const pkgFat = ((Number(selectedItem.fat) || 0) * pkgMl) / 100;
                       return (
-                        <Animated.View
-                          style={{
-                            marginTop: SPACE.sm,
-                            paddingTop: SPACE.sm,
-                            borderTopWidth: HAIRLINE,
-                            borderTopColor: t.border,
-                          }}
-                        >
+                        <>
                           <Animated.Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
                             Total per kemasan ({pkgMl} ml)
                             {selectedItem.packageSizeAssumed ? ' · asumsi 1 sajian' : ''}
@@ -418,7 +399,13 @@ export default function HistoryScreen({
                             fatLevel={selectedItem.fatLevel}
                             isDarkMode={effectiveDark}
                           />
-                        </Animated.View>
+                          {Number(selectedItem.servingSize) > 0 ? (
+                            <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.sm }]}>
+                              Takaran saji: {selectedItem.servingSize} ml
+                              {selectedItem.packageSize ? ` · Volume kemasan: ${selectedItem.packageSize} ml` : ''}
+                            </Animated.Text>
+                          ) : null}
+                        </>
                       );
                     })()}
                   </Animated.View>
