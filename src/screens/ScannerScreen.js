@@ -524,13 +524,20 @@ export default function ScannerScreen({
   const handleSaveToHistory = async () => {
     if (!calculationResult) return;
 
+    const persistedImageUri =
+      selectedImage && selectedImage.startsWith('blob:') && selectedImageBase64
+        ? `data:${selectedImageMimeType || 'image/jpeg'};base64,${selectedImageBase64}`
+        : selectedImage || null;
+
     const historyItem = {
       id: 'drink-scan-' + Date.now(),
       productName: calculationResult.productName,
       timestamp: new Date().toISOString(),
-      imageUri: null,
+      imageUri: persistedImageUri,
       servingSize: calculationResult.servingSize,
+      servingsPerContainer: calculationResult.servingsPerContainer ?? null,
       packageSize: calculationResult.packageSize,
+      packageSizeAssumed: Boolean(calculationResult.packageSizeAssumed),
       totalPackageSugar: calculationResult.totalPackageSugar,
       sugar: calculationResult.sugar,
       sodium: calculationResult.sodium,

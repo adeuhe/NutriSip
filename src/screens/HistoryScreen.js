@@ -5,6 +5,10 @@ import {
   TouchableOpacity,
   SectionList,
   Animated,
+  Modal,
+  Pressable,
+  ScrollView,
+  Image,
 } from 'react-native';
 import { storageService } from '../services/storage';
 import { groupHistoryByDay, formatDayHeaderLabel } from '../services/dailyIntake';
@@ -38,6 +42,7 @@ export default function HistoryScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('newest');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [selectedItem, setSelectedItem] = useState(null);
 
   const safeHistory = useMemo(() => (Array.isArray(history) ? history : []), [history]);
   const effectiveLimit = Number(dailyLimit) > 0 ? Number(dailyLimit) : 50;
@@ -87,53 +92,66 @@ export default function HistoryScreen({
     const pillText = t.gradeText[item.overallGrade] || t.text;
 
     return (
-      <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-        <View style={styles.cardTop}>
-          <GradeBadge grade={item.overallGrade} size={36} fontSize={18} />
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={() => setSelectedItem(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`Lihat detail ${item.productName}`}
+      >
+        <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <View style={styles.cardTop}>
+            <GradeBadge grade={item.overallGrade} size={36} fontSize={18} />
 
-          <View style={styles.centerInfo}>
-            <Animated.Text style={[TYPE.bodyMedium, { color: t.text }]} numberOfLines={2}>
-              {item.productName}
-            </Animated.Text>
-            <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
-              {formatDateId(item.timestamp)}
-              {item.configVersion ? ` · Konfig v${item.configVersion}` : ''}
-            </Animated.Text>
-          </View>
-
-          <View style={styles.rightCol}>
-            <View style={[styles.scorePill, { backgroundColor: pillBg }]}>
-              <Animated.Text style={[TYPE.captionMedium, { color: pillText, fontWeight: '600' }]}>
-                {item.score}
+            <View style={styles.centerInfo}>
+              <Animated.Text style={[TYPE.bodyMedium, { color: t.text }]} numberOfLines={2}>
+                {item.productName}
+              </Animated.Text>
+              <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                {formatDateId(item.timestamp)}
+                {item.configVersion ? ` · Konfig v${item.configVersion}` : ''}
+                {item.imageUri ? ' · Ada foto' : ''}
               </Animated.Text>
             </View>
-            <TouchableOpacity
-              style={styles.deleteBtn}
-              onPress={() => {
-                if (onDeleteItemWithUndo) {
-                  onDeleteItemWithUndo(item);
-                } else {
-                  storageService.deleteScanItem(item.id).then(onHistoryUpdated);
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Hapus ${item.productName}`}
-            >
-              <ThemedIcon name="trash-outline" size={18} colorKey="muted" />
-            </TouchableOpacity>
-          </View>
-        </View>
 
-        <NutrientColumns
-          sugar={item.sugar}
-          sodium={item.sodium}
-          fat={item.fat}
-          sugarLevel={item.sugarLevel}
-          sodiumLevel={item.sodiumLevel}
-          fatLevel={item.fatLevel}
-          isDarkMode={effectiveDark}
-        />
-      </Animated.View>
+            <View style={styles.rightCol}>
+              <View style={[styles.scorePill, { backgroundColor: pillBg }]}>
+                <Animated.Text style={[TYPE.captionMedium, { color: pillText, fontWeight: '600' }]}>
+                  {item.score}
+                </Animated.Text>
+              </View>
+              <TouchableOpacity
+                style={styles.deleteBtn}
+                onPress={() => {
+                  if (onDeleteItemWithUndo) {
+                    onDeleteItemWithUndo(item);
+                  } else {
+                    storageService.deleteScanItem(item.id).then(onHistoryUpdated);
+                  }
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Hapus ${item.productName}`}
+              >
+                <ThemedIcon name="trash-outline" size={18} colorKey="muted" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <NutrientColumns
+            sugar={item.sugar}
+            sodium={item.sodium}
+            fat={item.fat}
+            sugarLevel={item.sugarLevel}
+            sodiumLevel={item.sodiumLevel}
+            fatLevel={item.fatLevel}
+            isDarkMode={effectiveDark}
+          />
+          <View style={styles.detailHintRow}>
+            <Animated.Text style={[TYPE.captionMedium, { color: t.brand }]}>
+              Lihat detail ›
+            </Animated.Text>
+          </View>
+        </Animated.View>
+      </TouchableOpacity>
     );
   };
 
@@ -283,6 +301,105 @@ export default function HistoryScreen({
         onCancel={() => setConfirmClearAll(false)}
         onConfirm={handleConfirmClearAll}
       />
+
+      <Modal
+        visible={Boolean(selectedItem)}
+        transparent
+        animationType="none"
+        onRequestClose={() => setSelectedItem(null)}
+      >
+        <Pressable style={styles.detailOverlay} onPress={() => setSelectedItem(null)}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.overlay }]} />
+          <Pressable style={styles.detailSheetWrap} onPress={e => e.stopPropagation()}>
+            <Animated.View style={[styles.detailSheet, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <View style={styles.detailTopRow}>
+                <Animated.Text style={[TYPE.captionMedium, { color: t.muted }]}>
+                  Detail Riwayat
+                </Animated.Text>
+                <TouchableOpacity
+                  onPress={() => setSelectedItem(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup detail riwayat"
+                >
+                  <Animated.Text style={[TYPE.subMedium, { color: t.muted }]}>Tutup</Animated.Text>
+                </TouchableOpacity>
+              </View>
+
+              {selectedItem ? (
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailScroll}>
+                  {selectedItem.imageUri ? (
+                    <Animated.View style={[styles.detailImgWrap, { backgroundColor: t.bg, borderColor: t.border }]}>
+                      <Image
+                        source={{ uri: selectedItem.imageUri }}
+                        style={styles.detailImg}
+                        resizeMode="contain"
+                        accessibilityLabel={`Foto ${selectedItem.productName}`}
+                      />
+                    </Animated.View>
+                  ) : (
+                    <Animated.View style={[styles.detailNoImg, { backgroundColor: t.bg, borderColor: t.border }]}>
+                      <ThemedIcon name="image-outline" size={24} colorKey="muted" />
+                      <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.xs }]}>
+                        Tidak ada foto tersimpan (input manual / sampel)
+                      </Animated.Text>
+                    </Animated.View>
+                  )}
+
+                  <Animated.Text style={[TYPE.h2, { color: t.text, marginTop: SPACE.md }]}>
+                    {selectedItem.productName}
+                  </Animated.Text>
+                  <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                    {formatDateId(selectedItem.timestamp)}
+                    {selectedItem.configVersion ? ` · Konfig v${selectedItem.configVersion}` : ''}
+                    {selectedItem.verification === 'auto' ? ' · Hitung otomatis' : ' · Verifikasi manual'}
+                  </Animated.Text>
+
+                  <Animated.View style={[styles.detailHero, { backgroundColor: t.bg, borderColor: t.border }]}>
+                    <GradeBadge grade={selectedItem.overallGrade} size={52} fontSize={26} />
+                    <View style={{ flex: 1 }}>
+                      <Animated.Text style={[TYPE.h3, { color: t.text }]}>
+                        Skor {selectedItem.score} / 100 · Grade {selectedItem.overallGrade}
+                      </Animated.Text>
+                      {selectedItem.statusText ? (
+                        <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                          {selectedItem.statusText}
+                        </Animated.Text>
+                      ) : null}
+                    </View>
+                  </Animated.View>
+
+                  <Animated.View style={[styles.detailNutrients, { backgroundColor: t.bg, borderColor: t.border }]}>
+                    <Animated.Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
+                      Nilai per 100 ml
+                    </Animated.Text>
+                    <NutrientColumns
+                      sugar={selectedItem.sugar}
+                      sodium={selectedItem.sodium}
+                      fat={selectedItem.fat}
+                      sugarLevel={selectedItem.sugarLevel}
+                      sodiumLevel={selectedItem.sodiumLevel}
+                      fatLevel={selectedItem.fatLevel}
+                      isDarkMode={effectiveDark}
+                    />
+                    {Number(selectedItem.servingSize) > 0 ? (
+                      <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.sm }]}>
+                        Takaran saji: {selectedItem.servingSize} ml
+                        {selectedItem.packageSize ? ` · Volume kemasan: ${selectedItem.packageSize} ml` : ''}
+                      </Animated.Text>
+                    ) : null}
+                    {typeof selectedItem.totalPackageSugar === 'number' ? (
+                      <Animated.Text style={[TYPE.subMedium, { color: t.text, marginTop: SPACE.xs }]}>
+                        Total gula kemasan: {formatDecimalId(selectedItem.totalPackageSugar, 1)} g
+                        {selectedItem.packageSizeAssumed ? ' (asumsi 1 sajian)' : ''}
+                      </Animated.Text>
+                    ) : null}
+                  </Animated.View>
+                </ScrollView>
+              ) : null}
+            </Animated.View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Animated.View>
   );
 }
@@ -413,5 +530,75 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.control,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  detailHintRow: {
+    marginTop: SPACE.sm,
+    alignItems: 'flex-end',
+  },
+  detailOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  detailSheetWrap: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '92%',
+  },
+  detailSheet: {
+    borderTopLeftRadius: RADIUS.modal,
+    borderTopRightRadius: RADIUS.modal,
+    borderTopWidth: HAIRLINE,
+    borderLeftWidth: HAIRLINE,
+    borderRightWidth: HAIRLINE,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.lg,
+    maxHeight: '100%',
+  },
+  detailTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: SPACE.screen,
+    paddingBottom: SPACE.sm,
+  },
+  detailScroll: {
+    paddingHorizontal: SPACE.screen,
+    paddingBottom: SPACE.lg,
+  },
+  detailImgWrap: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    overflow: 'hidden',
+    height: 220,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  detailImg: {
+    width: '100%',
+    height: '100%',
+  },
+  detailNoImg: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    height: 110,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: SPACE.md,
+  },
+  detailHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    padding: SPACE.md,
+    marginTop: SPACE.md,
+  },
+  detailNutrients: {
+    borderRadius: RADIUS.card,
+    borderWidth: HAIRLINE,
+    padding: SPACE.md,
+    marginTop: SPACE.md,
   },
 });
