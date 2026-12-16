@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from './src/services/storage';
+import { migrateCustomDataset } from './src/services/datasetMatcher';
 import { DEFAULT_NUTRI_CONFIG } from './src/services/nutritionCalculator';
 import { getCachedConfig, syncRemoteConfig } from './src/services/configService';
 import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from './src/theme';
@@ -52,6 +53,7 @@ export default function App() {
       storageService.getScanHistory(),
       storageService.getDarkMode(),
       getCachedConfig(),
+      migrateCustomDataset(),
     ]).then(([profile, history, darkPref, cachedCfg]) => {
       if (!active) return;
       setUserProfile(profile);
@@ -222,6 +224,7 @@ function AppShell({
             userProfile={userProfile}
             activeConfig={activeConfig}
             isDarkMode={isDarkMode}
+            onNavigateToHome={() => setActiveTab('home')}
             onScanSaved={() => {
               loadAppData();
               showToast('Tersimpan ke riwayat');
@@ -247,6 +250,7 @@ function AppShell({
             userProfile={userProfile}
             activeConfig={activeConfig}
             isDarkMode={isDarkMode}
+            onNavigateToHome={() => setActiveTab('home')}
             onScanSaved={() => {
               loadAppData();
               showToast('Tersimpan ke riwayat');

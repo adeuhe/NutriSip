@@ -19,7 +19,7 @@ import { ConfirmDialog } from '../components/FeedbackUI';
 import { calculateNutriGrade } from '../services/nutritionCalculator';
 import { storageService } from '../services/storage';
 import { extractNutritionFromImage } from '../services/visionOcr';
-import { findBestDatasetMatch, saveToCustomDataset } from '../services/datasetMatcher';
+import { saveToCustomDataset } from '../services/datasetMatcher';
 import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
@@ -59,6 +59,7 @@ export default function ScannerScreen({
   activeConfig = null,
   isDarkMode = false,
   onScanSaved,
+  onNavigateToHome,
 }) {
   const { colors: t, staticColors } = useTheme(isDarkMode);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -67,6 +68,13 @@ export default function ScannerScreen({
   const [analyzing, setAnalyzing] = useState(false);
   const [showWebCamera, setShowWebCamera] = useState(false);
   const cancelAnalysisRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Dialog state (cross-platform)
   const [dialog, setDialog] = useState({
@@ -75,7 +83,9 @@ export default function ScannerScreen({
     message: '',
     confirmLabel: 'Tutup',
     cancelLabel: null,
+    dismissible: true,
     onConfirm: null,
+    onCancel: null,
   });
 
   // Modals state
@@ -98,27 +108,76 @@ export default function ScannerScreen({
       .catch(() => {});
   }, []);
 
-  const openInfoDialog = (title, message, confirmLabel = 'Tutup', cancelLabel = null, onConfirm = null) => {
+  const closeDialog = () => {
+    setDialog(prev => ({ ...prev, visible: false }));
+  };
+
+  const resetScannerState = () => {
+    setSelectedImage(null);
+    setSelectedImageBase64(null);
+    setOcrData(null);
+    setCalculationResult(null);
+    setShowVerificationModal(false);
+    setShowResultModal(false);
+    setAnalyzing(false);
+    cancelAnalysisRef.current = false;
+  };
+
+  const openInfoDialog = (
+    title,
+    message,
+    confirmLabel = 'Tutup',
+    cancelLabel = null,
+    onConfirm = null,
+    onCancel = null,
+    dismissible = true
+  ) => {
     setDialog({
       visible: true,
       title,
       message,
       confirmLabel,
       cancelLabel,
-      onConfirm: onConfirm || (() => setDialog(prev => ({ ...prev, visible: false }))),
+      dismissible,
+      onConfirm: onConfirm || closeDialog,
+      onCancel: onCancel || closeDialog,
     });
+  };
+
+  const askManualEntry = ({ detail = '', apiKeyMissing = false } = {}) => {
+    if (!isMountedRef.current || cancelAnalysisRef.current || dialog.visible) return;
+    const message = apiKeyMissing
+      ? 'Kunci OCR belum diatur sehingga foto tidak dapat dibaca otomatis. Apakah kamu mau menulis manual?\n\nKunci OCR dapat diatur di tab Profil.'
+      : `Tabel nilai gizi pada foto ini tidak terbaca. Apakah kamu mau menulis manual?${detail ? `\n\nDetail: ${detail}` : ''}`;
+
+    openInfoDialog(
+      'Aplikasi tidak dapat membaca',
+      message,
+      'Ya, tulis manual',
+      'Tidak',
+      () => {
+        closeDialog();
+        openManualVerification();
+      },
+      () => {
+        closeDialog();
+        resetScannerState();
+        onNavigateToHome?.();
+      },
+      false
+    );
   };
 
   const openManualVerification = () => {
     setOcrData({
       productName: '',
-      servingSize: 250,
+      servingSize: null,
       servingsPerContainer: null,
       packageSize: null,
       packageSizeAssumed: true,
-      sugar: 0,
-      sodium: 0,
-      fat: 0,
+      sugar: null,
+      sodium: null,
+      fat: null,
       source: 'manual',
     });
     setShowVerificationModal(true);
@@ -278,71 +337,34 @@ export default function ScannerScreen({
       });
       if (cancelAnalysisRef.current) return;
 
-      if (ocrResult.isTableVisible) {
-        const pkgFields = resolvePackageFields({
-          servingSize: ocrResult.servingSize,
-          servingsPerContainer: ocrResult.servingsPerContainer ?? null,
-        });
-        setOcrData({
-          ...ocrResult,
-          ...pkgFields,
-          source: 'ocr',
-        });
-      } else {
-        const datasetMatch = await findBestDatasetMatch(ocrResult.productName);
-        if (datasetMatch) {
-          const matched = datasetMatch.item;
-          const pkgFields = resolvePackageFields({
-            servingSize: matched.servingSize,
-            servingsPerContainer: matched.servingsPerContainer ?? null,
-            packageSize: matched.packageSize ?? null,
-          });
-          setOcrData({
-            productName: matched.name,
-            servingSize: matched.servingSize,
-            ...pkgFields,
-            sugar: matched.sugar,
-            sodium: matched.sodium,
-            fat: matched.fat,
-            source: 'dataset',
-          });
-        } else {
-          const pkgFields = resolvePackageFields({
-            servingSize: ocrResult.servingSize,
-            servingsPerContainer: ocrResult.servingsPerContainer ?? null,
-          });
-          setOcrData({
-            ...ocrResult,
-            ...pkgFields,
-            source: 'ocr',
-          });
-        }
+      if (ocrResult.analysisStatus === 'NO_TABLE') {
+        askManualEntry();
+        return;
       }
+
+      const fields = ocrResult.fields || {};
+      const pkgFields = resolvePackageFields({
+        servingSize: fields.servingSize,
+        servingsPerContainer: fields.servingsPerContainer ?? null,
+      });
+
+      setOcrData({
+        productName: ocrResult.productName || '',
+        servingSize: fields.servingSize,
+        ...pkgFields,
+        sugar: fields.sugar,
+        sodium: fields.sodium,
+        fat: fields.fat,
+        rejectedFields: ocrResult.rejectedFields || [],
+        source: ocrResult.analysisStatus === 'INCOMPLETE' ? 'ocr_incomplete' : 'ocr',
+      });
       setShowVerificationModal(true);
     } catch (error) {
-      if (cancelAnalysisRef.current) return;
+      if (cancelAnalysisRef.current || !isMountedRef.current) return;
       if (error.code === 'API_KEY_MISSING') {
-        openInfoDialog(
-          'Kunci OCR belum diatur',
-          'Masukkan Gemini API Key di tab Profil untuk pembacaan otomatis, atau isi angka dari label secara manual.',
-          'Isi manual',
-          'Tutup',
-          () => {
-            setDialog(prev => ({ ...prev, visible: false }));
-            openManualVerification();
-          }
-        );
+        askManualEntry({ apiKeyMissing: true });
       } else {
-        openInfoDialog(
-          'Gagal membaca gambar',
-          error.message || 'Pastikan foto label terlihat jelas, atau isi angka secara manual.',
-          'Isi manual',
-          'Tutup',
-          () => {
-            setDialog(prev => ({ ...prev, visible: false }));
-            openManualVerification();
-          }
-        );
+        askManualEntry({ detail: error?.message || 'Gagal membaca gambar.' });
       }
     } finally {
       setAnalyzing(false);
@@ -351,7 +373,10 @@ export default function ScannerScreen({
 
   const handleConfirmCalculation = async verifiedData => {
     setShowVerificationModal(false);
-    await saveToCustomDataset(verifiedData);
+    await saveToCustomDataset({
+      ...verifiedData,
+      source: verifiedData.source || ocrData?.source || 'manual',
+    });
 
     const calculated = calculateNutriGrade({
       sugar: verifiedData.sugar,
@@ -579,8 +604,9 @@ export default function ScannerScreen({
         message={dialog.message}
         confirmLabel={dialog.confirmLabel}
         cancelLabel={dialog.cancelLabel}
+        dismissible={dialog.dismissible}
         isDarkMode={isDarkMode}
-        onCancel={() => setDialog(prev => ({ ...prev, visible: false }))}
+        onCancel={dialog.onCancel || closeDialog}
         onConfirm={dialog.onConfirm}
       />
       </ScrollView>

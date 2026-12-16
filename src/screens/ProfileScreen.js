@@ -8,6 +8,7 @@ import {
   TextInput,
 } from 'react-native';
 import { storageService } from '../services/storage';
+import { clearCustomDataset } from '../services/datasetMatcher';
 import { getGeminiApiKey, saveGeminiApiKey } from '../services/visionOcr';
 import { ConfirmDialog } from '../components/FeedbackUI';
 import { useTheme } from '../theme/ThemeContext';
@@ -36,6 +37,7 @@ export default function ProfileScreen({
   const [geminiKey, setGeminiKey] = useState('');
   const [errors, setErrors] = useState({});
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmClearCustom, setConfirmClearCustom] = useState(false);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
   useEffect(() => {
@@ -297,6 +299,15 @@ export default function ProfileScreen({
         </TouchableOpacity>
 
         <TouchableOpacity
+          style={[styles.outlineBtnFull, { borderColor: t.border, marginBottom: SPACE.sm }]}
+          onPress={() => setConfirmClearCustom(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Hapus data produk tersimpan"
+        >
+          <Text style={[TYPE.subMedium, { color: t.text }]}>Hapus data produk tersimpan</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
           style={[styles.dangerBtn, { borderColor: t.danger }]}
           onPress={() => setConfirmDeleteAll(true)}
           accessibilityRole="button"
@@ -318,6 +329,21 @@ export default function ProfileScreen({
         isDarkMode={isDarkMode}
         onCancel={() => setConfirmReset(false)}
         onConfirm={handleConfirmReset}
+      />
+
+      <ConfirmDialog
+        visible={confirmClearCustom}
+        title="Hapus data produk tersimpan?"
+        message="Daftar produk kustom yang pernah Anda simpan akan dihapus. Riwayat pindaian tetap ada."
+        confirmLabel="Hapus"
+        destructive
+        isDarkMode={isDarkMode}
+        onCancel={() => setConfirmClearCustom(false)}
+        onConfirm={async () => {
+          setConfirmClearCustom(false);
+          await clearCustomDataset();
+          if (onShowToast) onShowToast('Data produk tersimpan dihapus');
+        }}
       />
 
       <ConfirmDialog

@@ -6,6 +6,21 @@ import { getCachedRemoteBeverages } from './configService';
 export { normalizeProductName };
 
 const CUSTOM_DATASET_KEY = '@nutrisip_custom_dataset';
+const CUSTOM_MIGRATED_KEY = '@nutrisip_custom_dataset_migrated_v1';
+
+export const GENERIC_PRODUCT_NAMES = [
+  'minuman kemasan',
+  'minuman',
+  'produk',
+  'unknown',
+  'tanpa nama',
+];
+
+export function isGenericProductName(name) {
+  const norm = normalizeProductName(name);
+  if (!norm || norm.length < 3) return true;
+  return GENERIC_PRODUCT_NAMES.includes(norm);
+}
 
 /**
  * Ambil seluruh dataset (custom hasil verifikasi user + beverages published dari backend + dataset bawaan).
@@ -64,8 +79,9 @@ function computeTokenSimilarity(queryNorm, targetNorm) {
  * Mengembalikan { item, confidence } jika cocok, atau null jika tidak ditemukan.
  */
 export async function findBestDatasetMatch(productName) {
+  if (isGenericProductName(productName)) return null;
   const queryNorm = normalizeProductName(productName);
-  if (!queryNorm) return null;
+  if (!queryNorm || queryNorm.length < 3) return null;
 
   const dataset = await getFullDataset();
   let bestMatch = null;
@@ -106,21 +122,41 @@ export async function searchDataset(query) {
  * Simpan atau perbarui produk minuman ke dataset lokal (dinormalisasi ke per 100 ml)
  * agar pemindaian berikutnya untuk minuman yang sama selalu menghasilkan nilai identik.
  */
-export async function saveToCustomDataset({ productName, servingSize, sugar, sodium, fat }) {
+export async function saveToCustomDataset({ productName, servingSize, sugar, sodium, fat, source }) {
+  if (source !== 'ocr' && source !== 'manual' && source !== 'ocr_incomplete') {
+    return false;
+  }
   const cleanName = (productName || '').trim();
+  if (isGenericProductName(cleanName)) return false;
   const norm = normalizeProductName(cleanName);
-  if (!norm) return false;
 
-  const size = parseFloat(servingSize) || 100;
-  const ratio = size > 0 ? 100 / size : 1;
+  const size = Number(servingSize);
+  const gSugar = Number(sugar);
+  const mgSodium = Number(sodium);
+  const gFat = Number(fat);
+  if (
+    !Number.isFinite(size) ||
+    size <= 0 ||
+    size > 5000 ||
+    !Number.isFinite(gSugar) ||
+    gSugar < 0 ||
+    !Number.isFinite(mgSodium) ||
+    mgSodium < 0 ||
+    !Number.isFinite(gFat) ||
+    gFat < 0
+  ) {
+    return false;
+  }
+
+  const ratio = 100 / size;
 
   const entry = {
     id: 'custom-' + norm.replace(/\s+/g, '-'),
     name: cleanName,
     aliases: [cleanName],
-    sugar: Number(((parseFloat(sugar) || 0) * ratio).toFixed(2)),
-    sodium: Number(((parseFloat(sodium) || 0) * ratio).toFixed(2)),
-    fat: Number(((parseFloat(fat) || 0) * ratio).toFixed(2)),
+    sugar: Number((gSugar * ratio).toFixed(2)),
+    sodium: Number((mgSodium * ratio).toFixed(2)),
+    fat: Number((gFat * ratio).toFixed(2)),
     servingSize: 100,
     category: 'Tersimpan',
     updatedAt: new Date().toISOString(),
@@ -138,6 +174,37 @@ export async function saveToCustomDataset({ productName, servingSize, sugar, sod
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
       console.error('Error saving to custom dataset:', e);
     }
+    return false;
+  }
+}
+
+export async function migrateCustomDataset() {
+  try {
+    const done = await AsyncStorage.getItem(CUSTOM_MIGRATED_KEY);
+    if (done === 'true') return false;
+
+    const raw = await AsyncStorage.getItem(CUSTOM_DATASET_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter(
+          item =>
+            item &&
+            typeof item === 'object' &&
+            !isGenericProductName(item.name) &&
+            Number.isFinite(Number(item.sugar)) &&
+            Number(item.sugar) >= 0 &&
+            Number.isFinite(Number(item.sodium)) &&
+            Number(item.sodium) >= 0 &&
+            Number.isFinite(Number(item.fat)) &&
+            Number(item.fat) >= 0
+        );
+        await AsyncStorage.setItem(CUSTOM_DATASET_KEY, JSON.stringify(cleaned));
+      }
+    }
+    await AsyncStorage.setItem(CUSTOM_MIGRATED_KEY, 'true');
+    return true;
+  } catch {
     return false;
   }
 }

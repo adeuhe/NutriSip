@@ -12,6 +12,7 @@ import {
   Animated,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { isGenericProductName } from '../services/datasetMatcher';
 import { AnimatedTextInput } from './ThemedViews';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
@@ -33,7 +34,7 @@ export default function VerificationModal({
   onConfirmCalculation,
 }) {
   const { colors: t, staticColors } = useTheme(isDarkMode);
-  const [productName, setProductName] = useState(initialData?.productName || 'Minuman kemasan');
+  const [productName, setProductName] = useState(initialData?.productName || '');
   const [servingSize, setServingSize] = useState(
     initialData?.servingSize ? String(initialData.servingSize) : ''
   );
@@ -46,9 +47,15 @@ export default function VerificationModal({
   const [packageSizeAssumed, setPackageSizeAssumed] = useState(
     Boolean(initialData?.packageSizeAssumed ?? !initialData?.servingsPerContainer)
   );
-  const [sugar, setSugar] = useState(String(initialData?.sugar ?? 0));
-  const [sodium, setSodium] = useState(String(initialData?.sodium ?? 0));
-  const [fat, setFat] = useState(String(initialData?.fat ?? 0));
+  const [sugar, setSugar] = useState(
+    initialData?.sugar !== null && initialData?.sugar !== undefined ? String(initialData.sugar) : ''
+  );
+  const [sodium, setSodium] = useState(
+    initialData?.sodium !== null && initialData?.sodium !== undefined ? String(initialData.sodium) : ''
+  );
+  const [fat, setFat] = useState(
+    initialData?.fat !== null && initialData?.fat !== undefined ? String(initialData.fat) : ''
+  );
   const [prevSyncKey, setPrevSyncKey] = useState(null);
   const [errors, setErrors] = useState({});
   const [focusedField, setFocusedField] = useState(null);
@@ -65,7 +72,7 @@ export default function VerificationModal({
       const hasCount = Number.isFinite(initCount) && initCount > 0;
       const hasPkg = Number.isFinite(initPkg) && initPkg > 0;
 
-      setProductName(initialData.productName || 'Minuman kemasan');
+      setProductName(initialData.productName || '');
       setServingSize(hasServing ? String(initServing) : '');
       if (hasCount) {
         setServingsPerContainer(String(initCount));
@@ -81,9 +88,15 @@ export default function VerificationModal({
         setPackageSize('');
         setPackageSizeAssumed(true);
       }
-      setSugar(String(initialData.sugar ?? 0));
-      setSodium(String(initialData.sodium ?? 0));
-      setFat(String(initialData.fat ?? 0));
+      setSugar(
+        initialData.sugar !== null && initialData.sugar !== undefined ? String(initialData.sugar) : ''
+      );
+      setSodium(
+        initialData.sodium !== null && initialData.sodium !== undefined ? String(initialData.sodium) : ''
+      );
+      setFat(
+        initialData.fat !== null && initialData.fat !== undefined ? String(initialData.fat) : ''
+      );
     }
   }
 
@@ -137,6 +150,7 @@ export default function VerificationModal({
 
   const validateAll = () => {
     const next = {};
+    const trimmedName = productName.trim();
     const sSize = parseStrictInput(servingSize);
     const hasCountInput = servingsPerContainer.trim().length > 0;
     const sCount = hasCountInput ? parseStrictInput(servingsPerContainer) : NaN;
@@ -146,6 +160,9 @@ export default function VerificationModal({
     const mgSodium = parseStrictInput(sodium);
     const gFat = parseStrictInput(fat);
 
+    if (!trimmedName || isGenericProductName(trimmedName)) {
+      next.productName = 'Nama produk wajib diisi dan bukan nama generik.';
+    }
     if (!Number.isFinite(sSize) || sSize <= 0 || sSize > 5000) {
       next.servingSize = 'Takaran saji harus lebih dari 0 ml (maksimal 5000 ml).';
     }
@@ -170,7 +187,7 @@ export default function VerificationModal({
 
     const isAssumed = !hasCountInput && !hasPkgInput;
     return {
-      productName: productName.trim() || 'Minuman kemasan',
+      productName: trimmedName,
       servingSize: sSize,
       servingsPerContainer: hasCountInput && Number.isFinite(sCount) ? sCount : isAssumed ? null : Number((pSize / sSize).toFixed(2)),
       packageSize: pSize,
@@ -178,6 +195,7 @@ export default function VerificationModal({
       sugar: gSugar,
       sodium: mgSodium,
       fat: gFat,
+      source: initialData?.source || 'manual',
     };
   };
 
@@ -189,6 +207,12 @@ export default function VerificationModal({
 
   const parsedServing = parseStrictInput(servingSize);
   const parsedSugar = parseStrictInput(sugar);
+  const canSubmit =
+    Boolean(productName.trim()) &&
+    Boolean(servingSize.trim()) &&
+    Boolean(sugar.trim()) &&
+    Boolean(sodium.trim()) &&
+    Boolean(fat.trim());
   const suspiciousServing = Number.isFinite(parsedServing) && parsedServing > 0 && parsedServing < 50;
   const suspiciousSugar = Number.isFinite(parsedSugar) && parsedSugar > 60;
 
@@ -221,9 +245,9 @@ export default function VerificationModal({
               </Animated.Text>
               <Animated.Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.md }]}>
                 {initialData?.source === 'dataset'
-                  ? 'Nilai diambil dari daftar referensi minuman. Ubah jika berbeda dengan kemasan Anda.'
-                  : initialData?.source === 'ocr' && initialData?.isTableVisible === false
-                    ? 'Tabel nilai gizi tidak terbaca di foto. Isi atau periksa angka di bawah.'
+                  ? 'Nilai referensi, bukan dari foto Anda. Ubah jika berbeda dengan kemasan Anda.'
+                  : initialData?.source === 'ocr_incomplete'
+                    ? 'Sebagian angka tidak terbaca di foto. Lengkapi kolom kosong sesuai label.'
                     : initialData?.source === 'ocr'
                       ? 'Hasil baca otomatis. Periksa sebelum menghitung grade.'
                       : 'Masukkan nilai gizi per takaran saji dari label kemasan.'}
@@ -531,11 +555,18 @@ export default function VerificationModal({
                 <TouchableOpacity
                   style={styles.primaryBtnWrap}
                   onPress={handleCalculate}
+                  disabled={!canSubmit}
                   activeOpacity={0.85}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: !canSubmit }}
                   accessibilityLabel="Hitung grade"
                 >
-                  <Animated.View style={[styles.primaryBtn, { backgroundColor: t.brand }]}>
+                  <Animated.View
+                    style={[
+                      styles.primaryBtn,
+                      { backgroundColor: t.brand, opacity: canSubmit ? 1 : 0.45 },
+                    ]}
+                  >
                     <Animated.Text style={[TYPE.subSemi, { color: t.onBrand }]}>Hitung grade</Animated.Text>
                   </Animated.View>
                 </TouchableOpacity>

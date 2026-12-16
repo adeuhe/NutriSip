@@ -18,6 +18,7 @@ export function ConfirmDialog({
   confirmLabel = 'Lanjutkan',
   cancelLabel = 'Batal',
   destructive = false,
+  dismissible = true,
   isDarkMode = false,
   onConfirm,
   onCancel,
@@ -25,9 +26,11 @@ export function ConfirmDialog({
   const { colors } = useTheme(isDarkMode);
   if (!visible) return null;
 
+  const handleDismiss = dismissible ? onCancel : () => {};
+
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel}>
-      <Pressable style={styles.overlayWrap} onPress={onCancel}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleDismiss}>
+      <Pressable style={styles.overlayWrap} onPress={dismissible ? onCancel : undefined}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
         <Pressable onPress={e => e.stopPropagation()} style={styles.dialogWrap}>
           <Animated.View

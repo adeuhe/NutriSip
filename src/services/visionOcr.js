@@ -1,13 +1,24 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import {
+  parseOcrNumber,
+  parseServingsPerContainer,
+  validateOcrEvidence,
+} from './ocrValidation';
+
+export { parseOcrNumber, parseServingsPerContainer, validateOcrEvidence };
 
 const GEMINI_API_KEY_STORAGE = 'nutrisip_gemini_api_key';
 const LEGACY_ASYNC_KEY = '@nutrisip_gemini_api_key';
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const MAX_BASE64_LENGTH = 5 * 1024 * 1024; // ~5 MB base64 limit
 const REQUEST_TIMEOUT_MS = 20000;
+
+function getGeminiEndpoint() {
+  const model = (process.env.EXPO_PUBLIC_GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+}
 
 const logDevError = (msg, err) => {
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
@@ -15,9 +26,6 @@ const logDevError = (msg, err) => {
   }
 };
 
-/**
- * Ambil API Key Gemini dari env EXPO_PUBLIC_GEMINI_API_KEY, SecureStore (native), atau AsyncStorage (web/legacy)
- */
 export async function getGeminiApiKey() {
   const envKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
   if (envKey && envKey.trim().length > 0) {
@@ -36,9 +44,6 @@ export async function getGeminiApiKey() {
   }
 }
 
-/**
- * Simpan API Key Gemini ke SecureStore (native) atau AsyncStorage (web)
- */
 export async function saveGeminiApiKey(apiKey) {
   try {
     const trimmed = (apiKey || '').trim();
@@ -65,50 +70,48 @@ export async function saveGeminiApiKey(apiKey) {
   }
 }
 
-const LABEL_WORDS_RE =
-  /sajian\s*per\s*kemasan|servings?\s*per\s*(?:container|pack|bottle|can)|takaran\s*saji|serving\s*size|sajian|servings?|kemasan|container|pack|approx\.?|sekitar|kurang\s*lebih|ml/gi;
+const FIELD_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    value: { type: 'NUMBER', nullable: true },
+    unit: { type: 'STRING', nullable: true },
+    rawText: { type: 'STRING', nullable: true },
+  },
+  required: ['value', 'unit', 'rawText'],
+};
+
+const OCR_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    imageContent: {
+      type: 'STRING',
+      enum: ['NUTRITION_TABLE', 'FRONT_OF_PACK', 'NO_TEXT', 'OTHER'],
+    },
+    transcription: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+    },
+    productName: { type: 'STRING', nullable: true },
+    servingSize: FIELD_SCHEMA,
+    servingsPerContainer: FIELD_SCHEMA,
+    sugar: FIELD_SCHEMA,
+    sodium: FIELD_SCHEMA,
+    fat: FIELD_SCHEMA,
+  },
+  required: [
+    'imageContent',
+    'transcription',
+    'productName',
+    'servingSize',
+    'servingsPerContainer',
+    'sugar',
+    'sodium',
+    'fat',
+  ],
+};
 
 /**
- * Parse angka OCR dengan toleransi salah baca umum (koma desimal, spasi, O<->0, l/I<->1).
- * Mengembalikan null bila kosong atau tidak valid (tidak pernah fallback diam-diam ke 1 atau 100).
- */
-export function parseOcrNumber(raw, { min = 0, max = 10000, allowZero = true } = {}) {
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) return null;
-    if (allowZero ? raw < min : raw <= min) return null;
-    if (raw > max) return null;
-    return raw;
-  }
-  if (raw === null || raw === undefined) return null;
-  const text = String(raw).trim();
-  if (!text) return null;
-
-  const cleaned = text.replace(LABEL_WORDS_RE, ' ').replace(/\s*([.,])\s*/g, '$1');
-  const match = cleaned.match(/(?=.*\d)[0-9OoIl|]+(?:[.,][0-9OoIl|]+)?/);
-  if (!match) return null;
-
-  const normalized = match[0]
-    .replace(/[Oo]/g, '0')
-    .replace(/[lI|]/g, '1')
-    .replace(',', '.');
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed)) return null;
-  if (allowZero ? parsed < min : parsed <= min) return null;
-  if (parsed > max) return null;
-  return parsed;
-}
-
-/**
- * Parse jumlah sajian per kemasan (servingsPerContainer) dari hasil OCR / teks label.
- * Mengembalikan number (> 0) atau null jika tidak terbaca.
- */
-export function parseServingsPerContainer(raw) {
-  return parseOcrNumber(raw, { min: 0, max: 1000, allowZero: false });
-}
-
-/**
- * Ekstraksi Informasi Nilai Gizi minuman dari gambar menggunakan Gemini Vision
- * dengan temperature = 0 agar output deterministik dan konsisten.
+ * Ekstraksi Informasi Nilai Gizi berbasis bukti (fail-closed) menggunakan Gemini Vision.
  */
 export async function extractNutritionFromImage({ base64, mimeType = 'image/jpeg' }) {
   const apiKey = await getGeminiApiKey();
@@ -126,25 +129,19 @@ export async function extractNutritionFromImage({ base64, mimeType = 'image/jpeg
     throw new Error('Ukuran gambar terlalu besar (maksimal ~3.7 MB). Silakan pilih atau kompres foto.');
   }
 
-  const prompt = `Kamu adalah sistem OCR nutrisi kemasan minuman.
-Periksa apakah foto ini menampilkan tabel "Informasi Nilai Gizi" (Nutrition Facts) atau hanya tampak depan kemasan.
-Ekstrak data berikut secara akurat dan deterministik ke dalam format JSON:
-{
-  "productName": string (nama merek & varian produk minuman jika terlihat, misal "Torabika Cappuccino" atau "Ichitan Thai Milk Tea"),
-  "isTableVisible": boolean (true jika angka tabel Informasi Nilai Gizi / Nutrition Facts terlihat jelas di foto, false jika hanya foto tampak depan kemasan atau tabel tidak terbaca),
-  "servingSize": number | null (PENTING: harus volume cairan SIAP KONSUMSI dalam mililiter (ml), BUKAN berat serbuk dalam gram! Untuk minuman cair botol/kaleng/kotak, ambil angka ml pada Takaran Saji misal 240 atau 250. Untuk minuman serbuk/sachet yang takaran sajinya dalam gram misal "25 g", cari volume air seduhan di cara penyajian misal 150 atau 180 ml; jika tidak tertulis, kembalikan null — JANGAN isi berat gram bubuk atau mengasumsikan 100!),
-  "servingsPerContainer": number | null (jumlah "Sajian per Kemasan" / "Servings per Container" / "Servings per Pack" yang tertulis pada tabel Informasi Nilai Gizi, misal 1.5 atau 2. Jika tidak tertulis atau tidak terbaca di foto, kembalikan null — JANGAN mengasumsikan 1!),
-  "sugar": number (kandungan Gula / Sugar per takaran saji dalam gram (g). Baca persis dari tabel. Jika tidak terlihat di foto, isi 0),
-  "sodium": number (kandungan Natrium / Garam / Sodium per takaran saji dalam miligram (mg). Jika tertulis dalam gram (g), kalikan 1000. Jika tidak terlihat di foto, isi 0),
-  "fat": number (kandungan Lemak Total / Total Fat per takaran saji dalam gram (g). Baca persis dari tabel. Jika tidak terlihat di foto, isi 0)
-}
-Hanya kembalikan JSON valid tanpa teks tambahan.`;
+  const prompt = `Kamu adalah sistem OCR nutrisi kemasan minuman yang ketat dan berbasis bukti.
+ATURAN WAJIB:
+- Jika gambar polos, buram, atau tidak memiliki teks, isi imageContent="NO_TEXT", transcription=[], dan semua field null.
+- DILARANG mengarang angka atau mengisi 0 jika tidak tertulis. Nilai 0 hanya sah jika foto benar-benar menulis nol (mis. "Gula 0 g").
+- DILARANG memberi nama generik seperti "Minuman Kemasan"; jika nama merek/produk tidak tertulis jelas, isi productName: null.
+- Untuk tiap field (servingSize, servingsPerContainer, sugar, sodium, fat), isi rawText dengan potongan teks PERSIS dari foto tempat angka dibaca. Jika tidak terbaca, semua { value: null, unit: null, rawText: null }.
+- Untuk sodium, jika tertulis dalam gram (g), konversi value ke miligram (mg) dan isi unit: "g" (sesuai teks asli).`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(GEMINI_ENDPOINT, {
+    const response = await fetch(getGeminiEndpoint(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -168,6 +165,7 @@ Hanya kembalikan JSON valid tanpa teks tambahan.`;
         generationConfig: {
           temperature: 0,
           responseMimeType: 'application/json',
+          responseSchema: OCR_RESPONSE_SCHEMA,
         },
       }),
     });
@@ -183,15 +181,7 @@ Hanya kembalikan JSON valid tanpa teks tambahan.`;
     }
 
     const parsed = JSON.parse(rawText);
-    return {
-      productName: String(parsed.productName || 'Minuman Kemasan').trim(),
-      isTableVisible: Boolean(parsed.isTableVisible),
-      servingSize: parseOcrNumber(parsed.servingSize, { min: 0, max: 5000, allowZero: false }),
-      servingsPerContainer: parseServingsPerContainer(parsed.servingsPerContainer),
-      sugar: parseOcrNumber(parsed.sugar, { min: 0, max: 1000, allowZero: true }) ?? 0,
-      sodium: parseOcrNumber(parsed.sodium, { min: 0, max: 50000, allowZero: true }) ?? 0,
-      fat: parseOcrNumber(parsed.fat, { min: 0, max: 1000, allowZero: true }) ?? 0,
-    };
+    return validateOcrEvidence(parsed);
   } catch (err) {
     if (err.name === 'AbortError') {
       throw new Error('Koneksi ke layanan OCR melebihi batas waktu (timeout). Periksa koneksi internet Anda.');

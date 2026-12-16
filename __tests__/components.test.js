@@ -220,7 +220,11 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     await fireEvent.press(screen.getByText('Isi angka manual'));
     expect(screen.getByText('Sajian per kemasan tidak terbaca, mohon isi sesuai label')).toBeTruthy();
 
+    await fireEvent.changeText(screen.getByLabelText('Nama minuman'), 'Teh Manis');
+    await fireEvent.changeText(screen.getByLabelText('Takaran saji dalam mililiter'), '250');
     await fireEvent.changeText(screen.getByLabelText('Kadar gula dalam gram'), '20');
+    await fireEvent.changeText(screen.getByLabelText('Kadar natrium dalam miligram'), '10');
+    await fireEvent.changeText(screen.getByLabelText('Kadar lemak total dalam gram'), '0');
     await fireEvent.press(screen.getByText('Hitung grade'));
 
     await waitFor(() => expect(screen.getByText(/Total gula satu kemasan \(250 ml\): 20,0 g/)).toBeTruthy());
