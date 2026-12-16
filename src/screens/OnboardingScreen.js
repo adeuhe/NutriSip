@@ -11,81 +11,50 @@ import {
   Platform,
 } from 'react-native';
 import { storageService } from '../services/storage';
+import {
+  HEALTH_FOCUS_OPTIONS,
+  GENDER_OPTIONS,
+  RECOMMENDED_SUGAR_LIMIT_G,
+  RECOMMENDED_SODIUM_LIMIT_MG,
+  validateName,
+  validateAge,
+  validateHealthTargets,
+} from '../services/profileValidation';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
-const HEALTH_OPTIONS = [
-  {
-    id: 'umum',
-    title: 'Pola sehat seimbang',
-    desc: 'Panduan umum untuk memantau asupan gula, natrium, dan lemak harian.',
-  },
-  {
-    id: 'diabetes',
-    title: 'Diabetes atau batasi gula',
-    desc: 'Menampilkan peringatan tegas saat kadar gula minuman berada di level C atau D.',
-  },
-  {
-    id: 'hipertensi',
-    title: 'Hipertensi atau batasi natrium',
-    desc: 'Memantau natrium (garam) tinggi pada minuman isotonik dan kemasan.',
-  },
-  {
-    id: 'lemak',
-    title: 'Rendah lemak dan kolesterol',
-    desc: 'Memberi tanda pada minuman tinggi lemak total seperti susu penuh dan krimer.',
-  },
-];
+const HEALTH_OPTIONS = HEALTH_FOCUS_OPTIONS;
 
 export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
   const { colors: t } = useTheme(isDarkMode);
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
-  const [gender, setGender] = useState('Laki-laki');
+  const [gender, setGender] = useState(GENDER_OPTIONS[0]);
   const [selectedFocus, setSelectedFocus] = useState('umum');
-  const [dailySugarLimit, setDailySugarLimit] = useState('50');
-  const [dailySodiumLimit, setDailySodiumLimit] = useState('2000');
+  const [dailySugarLimit, setDailySugarLimit] = useState(String(RECOMMENDED_SUGAR_LIMIT_G));
+  const [dailySodiumLimit, setDailySodiumLimit] = useState(String(RECOMMENDED_SODIUM_LIMIT_MG));
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
   const validateFields = () => {
     const next = {};
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      next.name = 'Masukkan nama Anda untuk melanjutkan.';
-    } else if (trimmedName.length > 100) {
-      next.name = 'Nama maksimal 100 karakter.';
+    const nameCheck = validateName(name);
+    if (!nameCheck.valid) {
+      next.name = name.trim() ? nameCheck.error : 'Masukkan nama Anda untuk melanjutkan.';
     }
 
     if (age.trim().length > 0) {
-      if (!/^\d+$/.test(age.trim())) {
-        next.age = 'Usia harus berupa angka bulat (1–120).';
-      } else {
-        const parsedAge = parseInt(age.trim(), 10);
-        if (parsedAge < 1 || parsedAge > 120) {
-          next.age = 'Usia harus antara 1 sampai 120 tahun.';
-        }
-      }
+      const ageCheck = validateAge(age);
+      if (!ageCheck.valid) next.age = ageCheck.error;
     }
 
-    const sugarRaw = dailySugarLimit.trim();
-    if (!sugarRaw || !/^\d+$/.test(sugarRaw)) {
-      next.dailySugarLimit = 'Batas gula harian harus berupa angka (5–200 g).';
-    } else {
-      const parsedLimit = parseInt(sugarRaw, 10);
-      if (parsedLimit < 5 || parsedLimit > 200) {
-        next.dailySugarLimit = 'Batas gula harian harus antara 5 sampai 200 g.';
-      }
-    }
-
-    const sodiumRaw = dailySodiumLimit.trim();
-    if (!sodiumRaw || !/^\d+$/.test(sodiumRaw)) {
-      next.dailySodiumLimit = 'Batas natrium harian harus berupa angka (200–5000 mg).';
-    } else {
-      const parsedSodium = parseInt(sodiumRaw, 10);
-      if (parsedSodium < 200 || parsedSodium > 5000) {
-        next.dailySodiumLimit = 'Batas natrium harian harus antara 200 sampai 5000 mg.';
-      }
+    const targets = validateHealthTargets({
+      healthFocus: selectedFocus,
+      dailySugarLimit,
+      dailySodiumLimit,
+    });
+    if (!targets.valid) {
+      Object.assign(next, targets.errors);
     }
 
     setErrors(next);
@@ -225,7 +194,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
               Jenis kelamin (opsional)
             </Text>
             <View style={styles.rowGap}>
-              {['Laki-laki', 'Perempuan'].map(g => {
+              {GENDER_OPTIONS.map(g => {
                 const active = gender === g;
                 return (
                   <TouchableOpacity

@@ -19,7 +19,7 @@ import { getCachedConfig, syncRemoteConfig } from './src/services/configService'
 import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from './src/theme';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { ThemedView, ThemedText } from './src/components/ThemedViews';
-import { ToastBar } from './src/components/FeedbackUI';
+import { ToastBar, ConfirmDialog } from './src/components/FeedbackUI';
 
 // Screens & Components
 import OnboardingScreen from './src/screens/OnboardingScreen';
@@ -34,6 +34,7 @@ export default function App() {
   const [userProfile, setUserProfile] = useState(null);
   const [scanHistory, setScanHistory] = useState([]);
   const [initialDarkMode, setInitialDarkMode] = useState(false);
+  const [initialThemePref, setInitialThemePref] = useState('light');
   const [activeConfig, setActiveConfig] = useState(DEFAULT_NUTRI_CONFIG);
 
   const loadAppData = async () => {
@@ -52,13 +53,15 @@ export default function App() {
       storageService.getUserProfile(),
       storageService.getScanHistory(),
       storageService.getDarkMode(),
+      storageService.getThemePreference(),
       getCachedConfig(),
       migrateCustomDataset(),
-    ]).then(([profile, history, darkPref, cachedCfg]) => {
+    ]).then(([profile, history, darkPref, themePref, cachedCfg]) => {
       if (!active) return;
       setUserProfile(profile);
       setScanHistory(history);
       setInitialDarkMode(Boolean(darkPref));
+      setInitialThemePref(themePref || (darkPref ? 'dark' : 'light'));
       setActiveConfig(cachedCfg || DEFAULT_NUTRI_CONFIG);
       setLoading(false);
 
@@ -96,8 +99,12 @@ export default function App() {
   return (
     <ThemeProvider
       initialDarkMode={initialDarkMode}
+      initialThemePreference={initialThemePref}
       onThemeChange={next => {
         storageService.saveDarkMode(next);
+      }}
+      onThemePreferenceChange={pref => {
+        storageService.saveThemePreference(pref);
       }}
     >
       <AppShell
@@ -122,8 +129,19 @@ function AppShell({
 }) {
   const { isDarkMode, colors, staticColors, statusBarStyle, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState('scan');
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState(null);
   const [toast, setToast] = useState({ visible: false, message: '', actionLabel: null, onAction: null });
   const toastTimerRef = useRef(null);
+
+  const navigateToTab = nextTab => {
+    if (nextTab === activeTab) return;
+    if (activeTab === 'profile' && profileDirty) {
+      setPendingTab(nextTab);
+      return;
+    }
+    setActiveTab(nextTab);
+  };
 
   const showToast = (message, actionLabel = null, onAction = null) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -143,13 +161,14 @@ function AppShell({
     if (Platform.OS !== 'android') return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (activeTab !== 'scan') {
-        setActiveTab('scan');
+        navigateToTab('scan');
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [activeTab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, profileDirty]);
 
   const handleOnboardingComplete = newProfile => {
     setUserProfile(newProfile);
@@ -235,12 +254,17 @@ function AppShell({
         return (
           <ProfileScreen
             userProfile={userProfile}
+            scanHistory={scanHistory}
             isDarkMode={isDarkMode}
             onProfileUpdated={updated => {
               setUserProfile(updated);
-              showToast('Tersimpan');
             }}
-            onResetProfile={handleProfileReset}
+            onResetProfile={() => {
+              setProfileDirty(false);
+              handleProfileReset();
+            }}
+            onNavigateToScan={() => navigateToTab('scan')}
+            onDirtyChange={setProfileDirty}
             onShowToast={showToast}
           />
         );
@@ -267,14 +291,32 @@ function AppShell({
 
         <Header
           userProfile={userProfile}
-          onOpenProfile={() => setActiveTab('profile')}
-          onOpenHistory={() => setActiveTab('history')}
+          onOpenProfile={() => navigateToTab('profile')}
+          onOpenHistory={() => navigateToTab('history')}
           isHistoryActive={activeTab === 'history'}
           isDarkMode={isDarkMode}
           onToggleDarkMode={toggleTheme}
         />
 
         <View style={styles.body}>{renderTabContent()}</View>
+
+        <ConfirmDialog
+          visible={Boolean(pendingTab)}
+          title="Buang perubahan?"
+          message="Perubahan profil yang belum disimpan akan hilang jika Anda pindah halaman."
+          confirmLabel="Buang"
+          cancelLabel="Lanjutkan edit"
+          destructive
+          dismissible={false}
+          isDarkMode={isDarkMode}
+          onCancel={() => setPendingTab(null)}
+          onConfirm={() => {
+            const target = pendingTab;
+            setPendingTab(null);
+            setProfileDirty(false);
+            if (target) setActiveTab(target);
+          }}
+        />
 
         <ToastBar
           visible={toast.visible}
@@ -288,7 +330,7 @@ function AppShell({
         <ThemedView bg="surface" borderColor="border" style={styles.bottomNav}>
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setActiveTab('home')}
+            onPress={() => navigateToTab('home')}
             activeOpacity={0.7}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeTab === 'home' }}
@@ -315,7 +357,7 @@ function AppShell({
 
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setActiveTab('scan')}
+            onPress={() => navigateToTab('scan')}
             activeOpacity={0.8}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeTab === 'scan' }}
@@ -328,7 +370,7 @@ function AppShell({
 
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setActiveTab('profile')}
+            onPress={() => navigateToTab('profile')}
             activeOpacity={0.7}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeTab === 'profile' }}

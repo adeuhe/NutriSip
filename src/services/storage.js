@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearCustomDataset } from './datasetMatcher';
 import { saveGeminiApiKey } from './visionOcr';
+import { normalizeProfileObject, THEME_PREFERENCES } from './profileValidation';
 
 const USER_PROFILE_KEY = '@nutrisip_user_profile';
 const SCAN_HISTORY_KEY = '@nutrisip_scan_history';
 const DARK_MODE_KEY = '@nutrisip_dark_mode';
+const THEME_PREF_KEY = '@nutrisip_theme_preference_v1';
 const AUTO_CALC_KEY = '@nutrisip_auto_calculate_v1';
 
 const logDevError = (msg, err) => {
@@ -188,7 +190,12 @@ const INITIAL_BEVERAGE_HISTORY = [
 ];
 
 function isValidProfileObject(obj) {
-  return Boolean(obj && typeof obj === 'object' && !Array.isArray(obj) && typeof obj.name === 'string');
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  if (typeof obj.name !== 'string') return false;
+  if (obj.email !== undefined && obj.email !== null && typeof obj.email !== 'string') return false;
+  if (obj.avatarColor !== undefined && obj.avatarColor !== null && typeof obj.avatarColor !== 'string') return false;
+  if (obj.themePreference !== undefined && obj.themePreference !== null && typeof obj.themePreference !== 'string') return false;
+  return true;
 }
 
 function sanitizeHistoryArray(list) {
@@ -205,7 +212,7 @@ export const storageService = {
       const data = await AsyncStorage.getItem(USER_PROFILE_KEY);
       if (!data) return null;
       const parsed = JSON.parse(data);
-      return isValidProfileObject(parsed) ? parsed : null;
+      return isValidProfileObject(parsed) ? normalizeProfileObject(parsed) : null;
     } catch (e) {
       logDevError('Error fetching user profile:', e);
       return null;
@@ -215,7 +222,9 @@ export const storageService = {
   async saveUserProfile(profile) {
     try {
       if (!isValidProfileObject(profile)) return false;
-      await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+      const normalized = normalizeProfileObject(profile);
+      if (!normalized) return false;
+      await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(normalized));
       return true;
     } catch (e) {
       logDevError('Error saving user profile:', e);
@@ -246,6 +255,27 @@ export const storageService = {
   async saveDarkMode(enabled) {
     try {
       await AsyncStorage.setItem(DARK_MODE_KEY, enabled ? 'true' : 'false');
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  async getThemePreference() {
+    try {
+      const pref = await AsyncStorage.getItem(THEME_PREF_KEY);
+      if (THEME_PREFERENCES.includes(pref)) return pref;
+      const legacyDark = await AsyncStorage.getItem(DARK_MODE_KEY);
+      return legacyDark === 'true' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  },
+
+  async saveThemePreference(pref) {
+    try {
+      const safePref = THEME_PREFERENCES.includes(pref) ? pref : 'light';
+      await AsyncStorage.setItem(THEME_PREF_KEY, safePref);
       return true;
     } catch {
       return false;
@@ -340,6 +370,7 @@ export const storageService = {
       await AsyncStorage.removeItem(USER_PROFILE_KEY);
       await AsyncStorage.removeItem(SCAN_HISTORY_KEY);
       await AsyncStorage.removeItem(DARK_MODE_KEY);
+      await AsyncStorage.removeItem(THEME_PREF_KEY);
       await AsyncStorage.removeItem(AUTO_CALC_KEY);
       await clearCustomDataset();
       await saveGeminiApiKey('');

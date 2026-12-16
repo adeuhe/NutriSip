@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, useColorScheme } from 'react-native';
 import { PALETTE, getTheme } from '../theme';
 
 const TRANSITION_DURATION_MS = 300;
@@ -47,15 +47,27 @@ function buildAnimatedColors(progress) {
   return animated;
 }
 
-export function ThemeProvider({ initialDarkMode = false, onThemeChange, children }) {
-  const [isDarkMode, setIsDarkMode] = useState(Boolean(initialDarkMode));
+export function ThemeProvider({
+  initialDarkMode = false,
+  initialThemePreference = null,
+  onThemeChange,
+  onThemePreferenceChange,
+  children,
+}) {
+  const osScheme = useColorScheme();
+  const resolvedInitPref = initialThemePreference || (initialDarkMode ? 'dark' : 'light');
+  const [themePreference, setThemePreferenceState] = useState(resolvedInitPref);
+  const isDarkMode =
+    themePreference === 'system' ? osScheme === 'dark' : themePreference === 'dark';
+
   const [statusBarStyle, setStatusBarStyle] = useState(
-    initialDarkMode ? 'light-content' : 'dark-content'
+    isDarkMode ? 'light-content' : 'dark-content'
   );
-  const [progress] = useState(() => new Animated.Value(initialDarkMode ? 1 : 0));
+  const [progress] = useState(() => new Animated.Value(isDarkMode ? 1 : 0));
   const animRef = useRef(null);
   const statusTimerRef = useRef(null);
   const reduceMotionRef = useRef(false);
+  const prevDarkRef = useRef(isDarkMode);
 
   useEffect(() => {
     let mounted = true;
@@ -82,22 +94,23 @@ export function ThemeProvider({ initialDarkMode = false, onThemeChange, children
     };
   }, []);
 
-  const setDarkMode = (next, { animate = true } = {}) => {
-    const target = Boolean(next);
+  const runTransition = (target, { animate = true } = {}) => {
     animRef.current?.stop?.();
     if (statusTimerRef.current) {
       clearTimeout(statusTimerRef.current);
       statusTimerRef.current = null;
     }
 
-    setIsDarkMode(target);
     if (onThemeChange) {
       onThemeChange(target);
     }
 
     if (!animate || reduceMotionRef.current) {
       progress.setValue(target ? 1 : 0);
-      setStatusBarStyle(target ? 'light-content' : 'dark-content');
+      statusTimerRef.current = setTimeout(() => {
+        setStatusBarStyle(target ? 'light-content' : 'dark-content');
+        statusTimerRef.current = null;
+      }, 0);
       return;
     }
 
@@ -120,6 +133,36 @@ export function ThemeProvider({ initialDarkMode = false, onThemeChange, children
     });
   };
 
+  useEffect(() => {
+    if (prevDarkRef.current !== isDarkMode) {
+      prevDarkRef.current = isDarkMode;
+      runTransition(isDarkMode, { animate: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDarkMode]);
+
+  const setDarkMode = (next, { animate = true } = {}) => {
+    const target = Boolean(next);
+    const nextPref = target ? 'dark' : 'light';
+    setThemePreferenceState(nextPref);
+    if (onThemePreferenceChange) {
+      onThemePreferenceChange(nextPref);
+    }
+    prevDarkRef.current = target;
+    runTransition(target, { animate });
+  };
+
+  const setThemePreference = (nextPref, { animate = true } = {}) => {
+    const safePref = nextPref === 'dark' || nextPref === 'system' ? nextPref : 'light';
+    setThemePreferenceState(safePref);
+    if (onThemePreferenceChange) {
+      onThemePreferenceChange(safePref);
+    }
+    const target = safePref === 'system' ? osScheme === 'dark' : safePref === 'dark';
+    prevDarkRef.current = target;
+    runTransition(target, { animate });
+  };
+
   const toggleTheme = () => {
     setDarkMode(!isDarkMode, { animate: true });
   };
@@ -130,15 +173,17 @@ export function ThemeProvider({ initialDarkMode = false, onThemeChange, children
   const value = useMemo(
     () => ({
       isDarkMode,
+      themePreference,
       progress,
       colors,
       staticColors,
       statusBarStyle,
       toggleTheme,
       setDarkMode,
+      setThemePreference,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isDarkMode, statusBarStyle, colors, staticColors, progress]
+    [isDarkMode, themePreference, statusBarStyle, colors, staticColors, progress]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
