@@ -28,6 +28,7 @@ export default function ResultModal({
   isDarkMode = false,
   onSaveAndClose,
   onCloseOnly,
+  onEditNumbers = null,
 }) {
   const { colors: t, staticColors, isDarkMode: ctxDark } = useTheme(isDarkMode);
   const effectiveDark = isDarkMode !== undefined ? isDarkMode : ctxDark;
@@ -48,6 +49,8 @@ export default function ResultModal({
     fatLevel,
     overallGrade,
     score,
+    verification = 'manual',
+    fieldDetails = null,
     personalizedAlerts = [],
   } = result;
 
@@ -109,6 +112,51 @@ export default function ResultModal({
                   </Animated.Text>
                 </View>
               </Animated.View>
+
+              {/* Auto-calculate verification banner */}
+              {verification === 'auto' ? (
+                <Animated.View
+                  style={[
+                    styles.alertCard,
+                    {
+                      backgroundColor: t.bg,
+                      borderColor: t.border,
+                      borderLeftColor: staticColors.brand,
+                    },
+                  ]}
+                >
+                  <View style={styles.alertHeader}>
+                    <Ionicons name="checkmark-circle-outline" size={18} color={staticColors.brand} />
+                    <Animated.Text style={[TYPE.subSemi, { color: staticColors.brand, flex: 1 }]}>
+                      Dibaca dan diperiksa otomatis (2× baca sama + konfirmasi)
+                    </Animated.Text>
+                  </View>
+                  {fieldDetails ? (
+                    <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.xs }]}>
+                      {[
+                        fieldDetails.servingSize?.rawLine && `Takaran: ${fieldDetails.servingSize.rawLine}`,
+                        fieldDetails.sugar?.rawLine && `Gula: ${fieldDetails.sugar.rawLine}`,
+                        fieldDetails.sodium?.rawLine && `Natrium: ${fieldDetails.sodium.rawLine}`,
+                        fieldDetails.fat?.rawLine && `Lemak: ${fieldDetails.fat.rawLine}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Animated.Text>
+                  ) : null}
+                  {onEditNumbers ? (
+                    <TouchableOpacity
+                      onPress={onEditNumbers}
+                      style={{ marginTop: SPACE.xs, alignSelf: 'flex-start' }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Koreksi angka"
+                    >
+                      <Animated.Text style={[TYPE.captionMedium, { color: t.brand }]}>
+                        Koreksi angka
+                      </Animated.Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </Animated.View>
+              ) : null}
 
               {/* Personalized Alerts */}
               {personalizedAlerts.map((alert, idx) => {
@@ -182,9 +230,14 @@ export default function ResultModal({
                     Total gula satu kemasan{hasPackageSize ? ` (${packageSize} ml)` : ''}: {formatDecimalId(totalPackageSugar, 1)} g
                   </Animated.Text>
                   {packageSizeAssumed ? (
-                    <Animated.Text style={[TYPE.caption, { color: t.gradeText.C, marginTop: 2 }]}>
-                      (asumsi 1 sajian per kemasan)
-                    </Animated.Text>
+                    <>
+                      <Animated.Text style={[TYPE.caption, { color: t.gradeText.C, marginTop: 2 }]}>
+                        (asumsi 1 sajian per kemasan)
+                      </Animated.Text>
+                      <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+                        Perkiraan (volume kemasan diasumsikan)
+                      </Animated.Text>
+                    </>
                   ) : null}
                   <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
                     Setara {formatDecimalId(dailySugarPercent ?? 0, 1)}% dari batas harian {effectiveDailyLimit || 50} g.

@@ -1,4 +1,8 @@
-import { INSIGNIFICANT_TOKENS, TARGET_FIELDS } from '../data/labelReference';
+import {
+  HOUSEHOLD_CONTAINER_WORDS,
+  INSIGNIFICANT_TOKENS,
+  TARGET_FIELDS,
+} from '../data/labelReference';
 
 const LABEL_WORDS_RE =
   /sajian\s*per\s*kemasan|servings?\s*per\s*(?:container|pack|bottle|can|pouch)|takaran\s*saji|serving\s*size|lemak\s*total|total\s*fat|gula\s*total|total\s*sugars?|added\s*sugars?|karbohidrat\s*total|total\s*carbohydrates?|gula|sugars?|natrium|sodium|garam|salt|sajian|servings?|kemasan|container|pack|approx\.?|sekitar|kurang\s*lebih|fl\s*oz|mg|ml|cl|kg|(?<=\d|\s)g\b|(?<=\d|\s)l\b/gi;
@@ -123,4 +127,156 @@ export function convertToCanonicalUnit(fieldKey, numericValue, unit) {
   if (unit === 'mg') return { value: Number((numericValue / 1000).toFixed(3)), unitValid: true };
   if (unit === 'kg') return { value: Number((numericValue * 1000).toFixed(2)), unitValid: true };
   return { value: numericValue, unitValid: false };
+}
+
+function normalizeUnitToken(rawUnit) {
+  const u = String(rawUnit || '')
+    .toLowerCase()
+    .replace(/\./g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (u === 'ml' || u === 'm1' || u === 'mi' || u === 'rnl') return 'ml';
+  if (u === 'cl') return 'cl';
+  if (u === 'l' || u === 'liter' || u === 'litre' || u === 'ℓ') return 'l';
+  if (u === 'fl oz' || u === 'oz cair') return 'fl oz';
+  if (u === 'mg') return 'mg';
+  if (u === 'g' || u === 'gram') return 'g';
+  if (u === 'kg') return 'kg';
+  return null;
+}
+
+const MEASURE_PAIR_RE =
+  /([0-9OoIl|]+(?:[.,][0-9OoIl|]+)?)\s*(fl\.?\s*oz|oz\s*cair|rnl|m[lL1I]|ml|cl|liter|litre|ℓ|mg|gram|kg|g|l)(?![a-zA-Z])/gi;
+
+const BREWING_RE = /diseduh\s+dengan|campurkan\s+dengan|larutkan\s+dalam|prepared\s+with|dilute\s+with/i;
+const MULTIPACK_RE = /\b\d+\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:ml|m1|mi|rnl|cl|l|liter|ℓ|g|gram)\b/i;
+
+/**
+ * Ekstrak semua pasangan (angka, satuan) dari teks dengan mengikat angka ke satuan
+ * yang langsung mengikutinya, serta mendeteksi hitungan rumah tangga, multi-pack, dan instruksi seduh.
+ */
+export function parseMeasure(text) {
+  const raw = String(text || '').trim();
+  if (!raw) {
+    return { measures: [], householdCount: null, hasBrewingInstruction: false, isMultiPack: false };
+  }
+
+  const isMultiPack = MULTIPACK_RE.test(raw);
+  const hasBrewingInstruction = BREWING_RE.test(raw);
+
+  // Deteksi hitungan rumah tangga (mis. "1 botol", "2 gelas") agar tidak dianggap ukuran
+  const containerPattern = new RegExp(
+    `\\b(\\d+)\\s+(?:${HOUSEHOLD_CONTAINER_WORDS.join('|')})\\b`,
+    'i'
+  );
+  const hcMatch = raw.match(containerPattern);
+  const householdCount = hcMatch ? Number(hcMatch[1]) : null;
+
+  const measures = [];
+  MEASURE_PAIR_RE.lastIndex = 0;
+  let m;
+  while ((m = MEASURE_PAIR_RE.exec(raw)) !== null) {
+    const numToken = m[1];
+    if (!/\d/.test(numToken)) continue;
+    const normNumStr = numToken.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1').replace(',', '.');
+    const numVal = Number(normNumStr);
+    if (!Number.isFinite(numVal)) continue;
+
+    const unit = normalizeUnitToken(m[2]);
+    if (!unit) continue;
+
+    let kind = null;
+    let canonicalValue = numVal;
+    let canonicalUnit = unit;
+    let isConverted = false;
+
+    if (unit === 'ml' || unit === 'cl' || unit === 'l' || unit === 'fl oz') {
+      kind = 'volume';
+      canonicalUnit = 'ml';
+      if (unit === 'cl') canonicalValue = Number((numVal * 10).toFixed(2));
+      else if (unit === 'l') canonicalValue = Number((numVal * 1000).toFixed(2));
+      else if (unit === 'fl oz') {
+        canonicalValue = Number((numVal * 29.5735).toFixed(1));
+        isConverted = true;
+      }
+    } else if (unit === 'mg' || unit === 'g' || unit === 'kg') {
+      kind = 'mass';
+      canonicalUnit = 'g';
+      if (unit === 'mg') canonicalValue = Number((numVal / 1000).toFixed(3));
+      else if (unit === 'kg') canonicalValue = Number((numVal * 1000).toFixed(2));
+    }
+
+    measures.push({
+      value: numVal,
+      unit,
+      kind,
+      canonicalValue,
+      canonicalUnit,
+      isConverted,
+      raw: m[0],
+    });
+  }
+
+  return { measures, householdCount, hasBrewingInstruction, isMultiPack };
+}
+
+/**
+ * Pilih takaran saji volume (ml) secara umum:
+ * 1. Prioritaskan ukuran volume metrik tercetak (ml/cl/l) -> VERIFIED.
+ * 2. Jika hanya ada fl oz -> konversi ke ml & tandai UNVERIFIED.
+ * 3. Jika hanya ada massa (g/mg/kg) tanpa instruksi seduh -> MISSING (reason: NOT_VOLUME).
+ */
+export function selectServingVolume(text) {
+  const parsed = parseMeasure(text);
+  const volumes = parsed.measures.filter(m => m.kind === 'volume');
+  const metricVolumes = volumes.filter(m => !m.isConverted);
+  const flOzVolumes = volumes.filter(m => m.isConverted);
+  const masses = parsed.measures.filter(m => m.kind === 'mass');
+
+  if (metricVolumes.length > 0) {
+    // Jika ada ml langsung, prioritaskan ml
+    const exactMl = metricVolumes.find(m => m.unit === 'ml') || metricVolumes[0];
+    return {
+      value: exactMl.canonicalValue,
+      unit: 'ml',
+      tier: 'VERIFIED',
+      reason: 'ACCEPTED',
+      isConverted: false,
+      isFlOzConversion: false,
+      householdCount: parsed.householdCount,
+    };
+  }
+
+  if (flOzVolumes.length > 0) {
+    return {
+      value: flOzVolumes[0].canonicalValue,
+      unit: 'ml',
+      tier: 'UNVERIFIED',
+      reason: 'CONVERTED_FL_OZ',
+      isConverted: true,
+      isFlOzConversion: true,
+      householdCount: parsed.householdCount,
+    };
+  }
+
+  if (masses.length > 0 && !parsed.hasBrewingInstruction) {
+    return {
+      value: null,
+      unit: null,
+      tier: 'MISSING',
+      reason: 'NOT_VOLUME',
+      isConverted: false,
+      householdCount: parsed.householdCount,
+      isPowderMass: true,
+    };
+  }
+
+  return {
+    value: null,
+    unit: null,
+    tier: 'MISSING',
+    reason: 'NULL_FROM_MODEL',
+    isConverted: false,
+    householdCount: parsed.householdCount,
+  };
 }

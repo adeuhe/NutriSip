@@ -1,12 +1,15 @@
 import {
   COLUMN_HEADERS,
+  EXTRA_NUTRIENT_SYNONYMS,
   NON_TARGET_LABELS,
   TARGET_FIELDS,
 } from '../data/labelReference';
 import {
   convertToCanonicalUnit,
   extractUnit,
+  parseMeasure,
   parseNumberStrict,
+  selectServingVolume,
 } from './ocrValidation';
 
 function normalizeLabel(text) {
@@ -124,6 +127,7 @@ export function parseNutritionRows({
   columnHeaders = [],
   servingSizeText = null,
   servingsPerContainerText = null,
+  netVolumeText = null,
   productName = null,
   cropped = false,
   croppedNote = null,
@@ -138,6 +142,8 @@ export function parseNutritionRows({
   };
   let basis = 'per_serving';
   let recognizedRowCount = 0;
+  let isPowderMass = false;
+  const extras = { saturatedFat: null, carbs: null, protein: null, energy: null };
 
   // 1. Proses rows tabel
   safeRows.forEach((row, idx) => {
@@ -145,6 +151,17 @@ export function parseNutritionRows({
     const rawLine = String(row.rawLine || '').trim();
     const label = String(row.label || '').trim();
     const values = Array.isArray(row.values) ? row.values : [];
+
+    // Ekstrak nutrisi tambahan untuk cek konsistensi fisika & Atwater
+    const normLbl = normalizeLabel(label);
+    for (const [extraKey, syns] of Object.entries(EXTRA_NUTRIENT_SYNONYMS)) {
+      if (extras[extraKey] === null && syns.some(s => normLbl.includes(normalizeLabel(s)))) {
+        const col = selectColumnValue(values, columnHeaders);
+        const cand = col.text || rawLine;
+        const num = parseNumberStrict(cand, { min: 0, max: 5000, allowZero: true });
+        if (num !== null) extras[extraKey] = num;
+      }
+    }
 
     // Coba cocokkan label baris langsung
     const directField = matchTargetField(label);
@@ -166,6 +183,38 @@ export function parseNutritionRows({
       }
 
       const candidateText = col.text || rawLine;
+
+      if (directField === 'servingSize') {
+        const vol = selectServingVolume(candidateText);
+        if (vol.isPowderMass) isPowderMass = true;
+        if (vol.value === null) {
+          fields.servingSize.reason = vol.reason;
+          return;
+        }
+        const range = TARGET_FIELDS.servingSize.range;
+        if (vol.value < range.min || vol.value > range.max) {
+          fields.servingSize = {
+            value: null,
+            unit: null,
+            evidenceRowIndex: idx,
+            rawLine,
+            tier: 'MISSING',
+            reason: 'OUT_OF_RANGE',
+          };
+          return;
+        }
+        fields.servingSize = {
+          value: vol.value,
+          unit: 'ml',
+          evidenceRowIndex: idx,
+          rawLine,
+          tier: vol.tier,
+          reason: vol.reason,
+          isConverted: vol.isConverted,
+        };
+        return;
+      }
+
       const parsedNum = parseNumberStrict(candidateText, {
         min: 0,
         max: 100000,
@@ -201,7 +250,6 @@ export function parseNutritionRows({
       if (col.basis === 'per_100ml') basis = 'per_100ml';
 
       if (directField === 'sodium' && !unitValid) {
-        // Natrium tanpa satuan eksplisit: tanda UNVERIFIED (tidak boleh dianggap mg diam-diam sebagai VERIFIED)
         fields[directField] = {
           value: canonicalVal,
           unit: null,
@@ -260,36 +308,126 @@ export function parseNutritionRows({
     }
   });
 
-  // 2. Proses servingSizeText & servingsPerContainerText bila belum ditemukan di rows
-  const textExtras = [
-    { key: 'servingSize', raw: servingSizeText },
-    { key: 'servingsPerContainer', raw: servingsPerContainerText },
-  ];
-  for (const extra of textExtras) {
-    if (fields[extra.key].tier === 'MISSING' && extra.raw && String(extra.raw).trim()) {
-      const rawStr = String(extra.raw).trim();
-      const parsedNum = parseNumberStrict(rawStr, {
-        min: 0,
-        max: 10000,
-        allowZero: false,
-      });
-      if (parsedNum !== null) {
-        const unit = extractUnit(rawStr);
-        const { value: canonicalVal, unitValid } = convertToCanonicalUnit(extra.key, parsedNum, unit);
-        const range = TARGET_FIELDS[extra.key].range;
-        if (canonicalVal !== null && canonicalVal > range.min && canonicalVal <= range.max) {
-          recognizedRowCount += 1;
-          fields[extra.key] = {
-            value: canonicalVal,
-            unit: TARGET_FIELDS[extra.key].defaultUnit,
-            evidenceRowIndex: null,
-            rawLine: rawStr,
-            tier: unitValid ? 'VERIFIED' : 'UNVERIFIED',
-            reason: unitValid ? 'ACCEPTED' : 'UNIT_MISSING',
-          };
-        }
+  // 2. Proses servingSizeText & header kolom untuk takaran saji
+  if (fields.servingSize.tier === 'MISSING' && servingSizeText && String(servingSizeText).trim()) {
+    const rawStr = String(servingSizeText).trim();
+    const vol = selectServingVolume(rawStr);
+    if (vol.isPowderMass) isPowderMass = true;
+    const range = TARGET_FIELDS.servingSize.range;
+    if (vol.value !== null && vol.value >= range.min && vol.value <= range.max) {
+      recognizedRowCount += 1;
+      fields.servingSize = {
+        value: vol.value,
+        unit: 'ml',
+        evidenceRowIndex: null,
+        rawLine: rawStr,
+        tier: vol.tier,
+        reason: vol.reason,
+        isConverted: vol.isConverted,
+      };
+    } else if (vol.isPowderMass) {
+      fields.servingSize.reason = 'NOT_VOLUME';
+    }
+  }
+
+  // Ekstrak takaran saji dari header kolom ("Per sajian (250 ml)") bila belum ada atau cek konflik
+  for (const h of columnHeaders || []) {
+    if (classifyHeader(h) !== 'per_serving') continue;
+    const headerVol = selectServingVolume(h);
+    const range = TARGET_FIELDS.servingSize.range;
+    if (headerVol.value !== null && headerVol.value >= range.min && headerVol.value <= range.max) {
+      if (fields.servingSize.tier === 'MISSING') {
+        recognizedRowCount += 1;
+        fields.servingSize = {
+          value: headerVol.value,
+          unit: 'ml',
+          evidenceRowIndex: null,
+          rawLine: h,
+          tier: headerVol.tier,
+          reason: headerVol.reason,
+          isConverted: headerVol.isConverted,
+        };
+      } else if (Math.abs(fields.servingSize.value - headerVol.value) > Math.max(1, fields.servingSize.value * 0.01)) {
+        fields.servingSize = {
+          ...fields.servingSize,
+          tier: 'UNVERIFIED',
+          reason: 'CONFLICT',
+        };
+      }
+      break;
+    }
+  }
+
+  // Proses servingsPerContainerText bila belum ditemukan di rows
+  if (fields.servingsPerContainer.tier === 'MISSING' && servingsPerContainerText && String(servingsPerContainerText).trim()) {
+    const rawStr = String(servingsPerContainerText).trim();
+    const parsedNum = parseNumberStrict(rawStr, { min: 0, max: 1000, allowZero: false });
+    const range = TARGET_FIELDS.servingsPerContainer.range;
+    if (parsedNum !== null && parsedNum > range.min && parsedNum <= range.max) {
+      recognizedRowCount += 1;
+      fields.servingsPerContainer = {
+        value: parsedNum,
+        unit: null,
+        evidenceRowIndex: null,
+        rawLine: rawStr,
+        tier: 'VERIFIED',
+        reason: 'ACCEPTED',
+      };
+    }
+  }
+
+  // 3. Proses netVolumeText & hitung packageSize dengan prioritas (a) -> (b) -> (c)
+  let netVolume = { value: null, tier: 'MISSING', reason: 'NULL_FROM_MODEL', rawLine: null };
+  if (netVolumeText && String(netVolumeText).trim()) {
+    const rawNet = String(netVolumeText).trim();
+    const parsedNet = parseMeasure(rawNet);
+    if (parsedNet.isMultiPack) {
+      netVolume = { value: null, tier: 'MISSING', reason: 'AMBIGUOUS_PACK', rawLine: rawNet };
+    } else {
+      const vol = selectServingVolume(rawNet);
+      if (vol.value !== null && vol.value >= 10 && vol.value <= 10000) {
+        netVolume = { value: vol.value, tier: vol.tier, reason: vol.reason, rawLine: rawNet };
       }
     }
+  }
+
+  let packageSize = null;
+  let packageSizeAssumed = true;
+  let packageSizeTier = 'MISSING';
+  let packageSizeReason = netVolume.reason === 'AMBIGUOUS_PACK' ? 'AMBIGUOUS_PACK' : 'NULL_FROM_MODEL';
+
+  const hasA =
+    fields.servingSize.tier === 'VERIFIED' &&
+    fields.servingsPerContainer.tier === 'VERIFIED' &&
+    fields.servingSize.value > 0 &&
+    fields.servingsPerContainer.value > 0;
+  const valA = hasA ? Number((fields.servingSize.value * fields.servingsPerContainer.value).toFixed(1)) : null;
+  const hasB = netVolume.tier === 'VERIFIED' && netVolume.value > 0;
+  const valB = hasB ? netVolume.value : null;
+
+  if (hasA && hasB) {
+    const diffRatio = Math.abs(valA - valB) / Math.max(valA, valB);
+    if (diffRatio > 0.05) {
+      packageSize = valA;
+      packageSizeAssumed = false;
+      packageSizeTier = 'UNVERIFIED';
+      packageSizeReason = 'CONFLICT';
+    } else {
+      packageSize = valA;
+      packageSizeAssumed = false;
+      packageSizeTier = 'VERIFIED';
+      packageSizeReason = 'ACCEPTED';
+    }
+  } else if (hasA) {
+    packageSize = valA;
+    packageSizeAssumed = false;
+    packageSizeTier = 'VERIFIED';
+    packageSizeReason = 'ACCEPTED';
+  } else if (hasB) {
+    packageSize = valB;
+    packageSizeAssumed = false;
+    packageSizeTier = 'VERIFIED';
+    packageSizeReason = 'ACCEPTED';
   }
 
   // Jika basis per 100 ml dan servingSize masih MISSING, catat basis 100 ml hanya bila ada row per_100ml
@@ -341,6 +479,13 @@ export function parseNutritionRows({
     basis,
     cropped: Boolean(cropped),
     croppedNote: croppedNote ? String(croppedNote).trim() || null : null,
+    isPowderMass,
+    extras,
+    netVolume,
+    packageSize,
+    packageSizeAssumed,
+    packageSizeTier,
+    packageSizeReason,
     fields: {
       servingSize: fields.servingSize.value,
       servingsPerContainer: fields.servingsPerContainer.value,

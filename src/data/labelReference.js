@@ -62,7 +62,7 @@ export const TARGET_FIELDS = {
     ],
     validUnits: ['ml', 'l', 'cl', 'fl oz'],
     defaultUnit: 'ml',
-    range: { min: 1, max: 5000, allowZero: false },
+    range: { min: 10, max: 5000, allowZero: false },
   },
   servingsPerContainer: {
     labelId: 'Sajian per Kemasan',
@@ -146,6 +146,31 @@ export const COLUMN_HEADERS = {
     '% nilai harian',
     'akg',
   ],
+};
+
+export const HOUSEHOLD_CONTAINER_WORDS = [
+  'botol',
+  'gelas',
+  'kaleng',
+  'kotak',
+  'sachet',
+  'pouch',
+  'cup',
+  'sajian',
+  'serving',
+  'pack',
+  'can',
+  'bottle',
+  'glass',
+  'box',
+  'bungkus',
+];
+
+export const EXTRA_NUTRIENT_SYNONYMS = {
+  saturatedFat: ['asam lemak jenuh', 'lemak jenuh', 'saturated fat', 'sat fat'],
+  carbs: ['karbohidrat total', 'total carbohydrate', 'total carbohydrates', 'karbohidrat', 'carbohydrate'],
+  protein: ['protein'],
+  energy: ['energi total', 'energi', 'energy', 'kalori', 'calories'],
 };
 
 export const INSIGNIFICANT_TOKENS = ['tr', 'trace', 'tidak signifikan', 'neg', 'nil', '-'];

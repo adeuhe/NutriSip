@@ -20,17 +20,19 @@ async function evaluateSplit(splitName) {
   const dir = path.join(GOLDEN_ROOT, splitName);
   if (!fs.existsSync(dir)) {
     console.log(`[${splitName}] Folder belum ada (${dir}), dilewati.`);
-    return { total: 0, falseAccepts: 0, falseRejects: 0 };
+    return { total: 0, falseAccepts: 0, falseRejects: 0, autoFalseAccepts: 0, autoCount: 0 };
   }
   const files = fs.readdirSync(dir).filter(f => /\.(png|jpe?g|webp)$/i.test(f));
   if (files.length === 0) {
     console.log(`[${splitName}] Belum ada foto uji di ${dir}.`);
-    return { total: 0, falseAccepts: 0, falseRejects: 0 };
+    return { total: 0, falseAccepts: 0, falseRejects: 0, autoFalseAccepts: 0, autoCount: 0 };
   }
 
   let falseAccepts = 0;
   let falseRejects = 0;
   let expectedPresentCount = 0;
+  let autoCount = 0;
+  let autoFalseAccepts = 0;
 
   for (const file of files) {
     const base = file.replace(/\.[^.]+$/, '');
@@ -54,28 +56,45 @@ async function evaluateSplit(splitName) {
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
     const parsed = JSON.parse(raw);
 
+    let fileHasMismatch = false;
     for (const k of ['servingSize', 'sugar', 'sodium', 'fat']) {
       const expVal = expected[k] ?? null;
       const gotVal = parsed[k]?.value ?? parsed[k] ?? null;
       if (expVal !== null) expectedPresentCount += 1;
       if (gotVal !== null && (expVal === null || Math.abs(Number(gotVal) - Number(expVal)) > 0.01)) {
         falseAccepts += 1;
+        fileHasMismatch = true;
         console.log(`FALSE ACCEPT [${splitName}] ${file} field=${k}: got=${gotVal}, expected=${expVal}`);
       } else if (expVal !== null && gotVal === null) {
         falseRejects += 1;
         console.log(`FALSE REJECT [${splitName}] ${file} field=${k}`);
       }
     }
+    if (parsed.autoCalculate) {
+      autoCount += 1;
+      if (fileHasMismatch) {
+        autoFalseAccepts += 1;
+        console.log(`AUTO FALSE ACCEPT [${splitName}] ${file}`);
+      }
+    }
   }
 
   const frRate = expectedPresentCount > 0 ? ((falseRejects / expectedPresentCount) * 100).toFixed(1) : '0.0';
-  console.log(`[${splitName}] Foto=${files.length}, FALSE_ACCEPT=${falseAccepts}, FALSE_REJECT=${falseRejects}/${expectedPresentCount} (${frRate}%)`);
-  return { total: files.length, falseAccepts, falseRejects };
+  const autoRate = files.length > 0 ? ((autoCount / files.length) * 100).toFixed(1) : '0.0';
+  console.log(
+    `[${splitName}] Foto=${files.length}, FALSE_ACCEPT=${falseAccepts}, AUTO_FALSE_ACCEPT=${autoFalseAccepts}, FALSE_REJECT=${falseRejects}/${expectedPresentCount} (${frRate}%), AUTO_RATE=${autoCount}/${files.length} (${autoRate}%)`
+  );
+  return { total: files.length, falseAccepts, falseRejects, autoFalseAccepts, autoCount };
 }
 
 const devRes = await evaluateSplit('dev');
 const heldoutRes = await evaluateSplit('heldout');
 
-if (devRes.falseAccepts > 0 || heldoutRes.falseAccepts > 0) {
+if (
+  devRes.falseAccepts > 0 ||
+  heldoutRes.falseAccepts > 0 ||
+  devRes.autoFalseAccepts > 0 ||
+  heldoutRes.autoFalseAccepts > 0
+) {
   process.exit(1);
 }

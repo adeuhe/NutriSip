@@ -5,6 +5,7 @@ import { saveGeminiApiKey } from './visionOcr';
 const USER_PROFILE_KEY = '@nutrisip_user_profile';
 const SCAN_HISTORY_KEY = '@nutrisip_scan_history';
 const DARK_MODE_KEY = '@nutrisip_dark_mode';
+const AUTO_CALC_KEY = '@nutrisip_auto_calculate_v1';
 
 const logDevError = (msg, err) => {
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
@@ -314,12 +315,32 @@ export const storageService = {
     }
   },
 
+  async getAutoCalculateEnabled() {
+    try {
+      const val = await AsyncStorage.getItem(AUTO_CALC_KEY);
+      if (val === null || val === undefined) return true;
+      return val !== 'false';
+    } catch {
+      return true;
+    }
+  },
+
+  async saveAutoCalculateEnabled(enabled) {
+    try {
+      await AsyncStorage.setItem(AUTO_CALC_KEY, enabled ? 'true' : 'false');
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
   // --- Privacy: Hapus Semua Data Saya ---
   async clearAllData() {
     try {
       await AsyncStorage.removeItem(USER_PROFILE_KEY);
       await AsyncStorage.removeItem(SCAN_HISTORY_KEY);
       await AsyncStorage.removeItem(DARK_MODE_KEY);
+      await AsyncStorage.removeItem(AUTO_CALC_KEY);
       await clearCustomDataset();
       await saveGeminiApiKey('');
       return true;

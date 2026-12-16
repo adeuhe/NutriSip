@@ -9,6 +9,9 @@ import {
   Platform,
   Linking,
   Animated,
+  Modal,
+  Pressable,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -68,7 +71,14 @@ export default function ScannerScreen({
   const [selectedImageDims, setSelectedImageDims] = useState({ width: null, height: null });
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisAttempt, setAnalysisAttempt] = useState(1);
+  const [analysisMessage, setAnalysisMessage] = useState('Membaca tabel gizi...');
   const [showWebCamera, setShowWebCamera] = useState(false);
+  const [missingPrompt, setMissingPrompt] = useState({
+    visible: false,
+    type: null,
+    inputValue: '',
+    pendingData: null,
+  });
   const cancelAnalysisRef = useRef(false);
   const isMountedRef = useRef(true);
 
@@ -336,17 +346,36 @@ export default function ScannerScreen({
     if (analyzing || showVerificationModal) return;
     cancelAnalysisRef.current = false;
     setAnalysisAttempt(1);
+    setAnalysisMessage('Membaca tabel gizi...');
     setAnalyzing(true);
     try {
+      const autoEnabled =
+        typeof storageService.getAutoCalculateEnabled === 'function'
+          ? await storageService.getAutoCalculateEnabled()
+          : true;
+
       const ocrResult = await extractNutritionFromImage({
         uri: selectedImage,
         base64: selectedImageBase64,
         mimeType: selectedImageMimeType,
         width: selectedImageDims.width,
         height: selectedImageDims.height,
-        onProgress: ({ attempt }) => {
+        autoEnabled,
+        crossCheckFn: async (res) => {
+          if (!res?.productName) return false;
+          const cc = await crossCheckWithDataset({
+            productName: res.productName,
+            servingSize: res.fields?.servingSize,
+            sugar: res.fields?.sugar,
+            sodium: res.fields?.sodium,
+            fat: res.fields?.fat,
+          });
+          return Boolean(cc);
+        },
+        onProgress: ({ attempt, message }) => {
           if (isMountedRef.current && !cancelAnalysisRef.current) {
-            setAnalysisAttempt(attempt);
+            if (attempt) setAnalysisAttempt(attempt);
+            if (message) setAnalysisMessage(message);
           }
         },
       });
@@ -361,6 +390,7 @@ export default function ScannerScreen({
       const pkgFields = resolvePackageFields({
         servingSize: fields.servingSize,
         servingsPerContainer: fields.servingsPerContainer ?? null,
+        packageSize: ocrResult.packageSize ?? null,
       });
 
       const crossCheck = ocrResult.productName
@@ -373,7 +403,7 @@ export default function ScannerScreen({
           })
         : null;
 
-      setOcrData({
+      const nextOcrData = {
         productName: ocrResult.productName || '',
         servingSize: fields.servingSize,
         ...pkgFields,
@@ -388,7 +418,46 @@ export default function ScannerScreen({
           ? `Berbeda dari data referensi (${crossCheck.matchedName}) pada: ${crossCheck.warnings.join(', ')} — periksa label.`
           : null,
         source: ocrResult.analysisStatus === 'INCOMPLETE' ? 'ocr_incomplete' : 'ocr',
-      });
+      };
+      setOcrData(nextOcrData);
+
+      if (ocrResult.autoCalculate) {
+        const calculated = calculateNutriGrade({
+          sugar: fields.sugar,
+          sodium: fields.sodium,
+          fat: fields.fat,
+          servingSize: fields.servingSize,
+          packageSize: pkgFields.packageSize,
+          packageSizeAssumed: pkgFields.packageSizeAssumed,
+          userProfile,
+          config: activeConfig,
+        });
+        if (calculated.isValid) {
+          setCalculationResult({
+            ...calculated,
+            productName: ocrResult.productName || 'Minuman kemasan',
+            servingSize: fields.servingSize,
+            servingsPerContainer: pkgFields.servingsPerContainer ?? null,
+            packageSize: calculated.packageSize,
+            packageSizeAssumed: Boolean(pkgFields.packageSizeAssumed),
+            verification: 'auto',
+            fieldDetails: ocrResult.fieldDetails || null,
+          });
+          setShowResultModal(true);
+          return;
+        }
+      }
+
+      if (ocrResult.needsMissingQuestion) {
+        setMissingPrompt({
+          visible: true,
+          type: ocrResult.missingQuestionType || 'package_volume',
+          inputValue: '',
+          pendingData: nextOcrData,
+        });
+        return;
+      }
+
       setShowVerificationModal(true);
     } catch (error) {
       if (cancelAnalysisRef.current || !isMountedRef.current) return;
@@ -447,6 +516,7 @@ export default function ScannerScreen({
       servingsPerContainer: verifiedData.servingsPerContainer ?? null,
       packageSize: calculated.packageSize,
       packageSizeAssumed: Boolean(verifiedData.packageSizeAssumed),
+      verification: 'manual',
     });
     setShowResultModal(true);
   };
@@ -473,6 +543,7 @@ export default function ScannerScreen({
       score: calculationResult.score,
       configVersion: calculationResult.configVersion ?? activeConfig?.version ?? 1,
       statusText: calculationResult.summary,
+      verification: calculationResult.verification || 'manual',
     };
 
     await storageService.addScanItem(historyItem);
@@ -558,7 +629,9 @@ export default function ScannerScreen({
           <Animated.View style={[styles.loadingRow, { borderColor: t.border, backgroundColor: t.surface }]}>
             <ActivityIndicator size="small" color={staticColors.brand} />
             <Animated.Text style={[TYPE.sub, { color: t.text, flex: 1 }]}>
-              {analysisAttempt === 2 ? 'Membaca tabel gizi… (percobaan 2/2)' : 'Membaca tabel gizi...'}
+              {analysisAttempt === 2 && !analysisMessage.includes('2/3') && !analysisMessage.includes('3/3')
+                ? 'Membaca tabel gizi… (percobaan 2/2)'
+                : analysisMessage}
             </Animated.Text>
             <TouchableOpacity
               onPress={() => {
@@ -636,7 +709,152 @@ export default function ScannerScreen({
         isDarkMode={isDarkMode}
         onSaveAndClose={handleSaveToHistory}
         onCloseOnly={() => setShowResultModal(false)}
+        onEditNumbers={() => {
+          setShowResultModal(false);
+          setShowVerificationModal(true);
+        }}
       />
+
+      <Modal
+        visible={missingPrompt.visible}
+        transparent
+        animationType="none"
+        onRequestClose={() => {
+          setMissingPrompt({ visible: false, type: null, inputValue: '', pendingData: null });
+          setShowVerificationModal(true);
+        }}
+      >
+        <Pressable
+          style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: SPACE.screen }}
+          onPress={() => {}}
+        >
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.overlay }]} />
+          <Animated.View
+            style={{
+              width: '100%',
+              maxWidth: 380,
+              backgroundColor: t.surface,
+              borderColor: t.border,
+              borderWidth: HAIRLINE,
+              borderRadius: RADIUS.card,
+              padding: SPACE.lg,
+            }}
+          >
+            <Animated.Text style={[TYPE.h3, { color: t.text, marginBottom: SPACE.xs }]}>
+              {missingPrompt.type === 'powder_water'
+                ? 'Berapa ml air untuk satu sajian?'
+                : 'Berapa volume kemasan (ml)?'}
+            </Animated.Text>
+            <Animated.Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.md }]}>
+              {missingPrompt.type === 'powder_water'
+                ? 'Minuman serbuk: masukkan volume air seduhan agar nilai per 100 ml dapat dihitung.'
+                : 'Semua angka gizi sudah terkonfirmasi, hanya volume kemasan yang belum tertulis.'}
+            </Animated.Text>
+            <TextInput
+              style={{
+                borderWidth: HAIRLINE,
+                borderColor: t.border,
+                backgroundColor: t.bg,
+                color: t.text,
+                borderRadius: RADIUS.button,
+                paddingHorizontal: SPACE.md,
+                paddingVertical: SPACE.sm,
+                marginBottom: SPACE.sm,
+              }}
+              keyboardType="numeric"
+              value={missingPrompt.inputValue}
+              onChangeText={(txt) => setMissingPrompt((prev) => ({ ...prev, inputValue: txt }))}
+              placeholder="Contoh: 350"
+              placeholderTextColor={t.muted}
+              accessibilityLabel={
+                missingPrompt.type === 'powder_water'
+                  ? 'Volume air seduhan (ml)'
+                  : 'Volume kemasan (ml)'
+              }
+            />
+            {missingPrompt.type !== 'powder_water' && missingPrompt.pendingData?.servingSize ? (
+              <TouchableOpacity
+                onPress={() => {
+                  const val = String(missingPrompt.pendingData.servingSize);
+                  setMissingPrompt((prev) => ({ ...prev, inputValue: val }));
+                }}
+                style={{ marginBottom: SPACE.md }}
+                accessibilityRole="button"
+                accessibilityLabel="Sama dengan satu sajian"
+              >
+                <Animated.Text style={[TYPE.captionMedium, { color: t.brand }]}>
+                  Sama dengan satu sajian ({missingPrompt.pendingData.servingSize} ml)
+                </Animated.Text>
+              </TouchableOpacity>
+            ) : null}
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.sm }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setMissingPrompt({ visible: false, type: null, inputValue: '', pendingData: null });
+                  setShowVerificationModal(true);
+                }}
+                style={{ paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm }}
+              >
+                <Animated.Text style={[TYPE.subMedium, { color: t.muted }]}>Isi lengkap</Animated.Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  const num = Number(String(missingPrompt.inputValue).replace(',', '.'));
+                  const pending = missingPrompt.pendingData;
+                  if (!Number.isFinite(num) || num <= 0 || !pending) return;
+                  const servingSizeVal =
+                    missingPrompt.type === 'powder_water' ? num : pending.servingSize;
+                  const packageSizeVal =
+                    missingPrompt.type === 'powder_water' ? num : num;
+                  const calculated = calculateNutriGrade({
+                    sugar: pending.sugar,
+                    sodium: pending.sodium,
+                    fat: pending.fat,
+                    servingSize: servingSizeVal,
+                    packageSize: packageSizeVal,
+                    packageSizeAssumed: false,
+                    userProfile,
+                    config: activeConfig,
+                  });
+                  setMissingPrompt({ visible: false, type: null, inputValue: '', pendingData: null });
+                  if (calculated.isValid) {
+                    setOcrData({
+                      ...pending,
+                      servingSize: servingSizeVal,
+                      packageSize: packageSizeVal,
+                      packageSizeAssumed: false,
+                      packageSizeSource: 'user',
+                    });
+                    setCalculationResult({
+                      ...calculated,
+                      productName: pending.productName || 'Minuman kemasan',
+                      servingSize: servingSizeVal,
+                      packageSize: packageSizeVal,
+                      packageSizeAssumed: false,
+                      packageSizeSource: 'user',
+                      verification: 'auto',
+                      fieldDetails: pending.fieldDetails || null,
+                    });
+                    setShowResultModal(true);
+                  } else {
+                    setShowVerificationModal(true);
+                  }
+                }}
+                style={{
+                  backgroundColor: t.brand,
+                  paddingHorizontal: SPACE.lg,
+                  paddingVertical: SPACE.sm,
+                  borderRadius: RADIUS.button,
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Hitung"
+              >
+                <Animated.Text style={[TYPE.subSemi, { color: t.onBrand }]}>Hitung</Animated.Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </Pressable>
+      </Modal>
 
       <WebCameraModal
         visible={showWebCamera}

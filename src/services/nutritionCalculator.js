@@ -217,6 +217,7 @@ export function calculateNutriGrade({
   fat,
   servingSize,
   packageSize = null,
+  packageSizeAssumed = false,
   userProfile = null,
   config = null,
 }) {
@@ -244,7 +245,9 @@ export function calculateNutriGrade({
     return { isValid: false, validationError: 'Kadar lemak total harus berupa angka >= 0.' };
   }
 
-  const pkgRaw = packageSize !== null && packageSize !== undefined && packageSize !== ''
+  const hasExplicitPackageSize = packageSize !== null && packageSize !== undefined && packageSize !== '';
+  const isPkgAssumed = Boolean(packageSizeAssumed || !hasExplicitPackageSize);
+  const pkgRaw = hasExplicitPackageSize
     ? parseStrictNum(packageSize)
     : size;
   if (!Number.isFinite(pkgRaw) || pkgRaw <= 0 || pkgRaw > 10000) {
@@ -317,6 +320,7 @@ export function calculateNutriGrade({
     fat: fatPer100,
     servingSize: size,
     packageSize: pkgRaw,
+    packageSizeAssumed: isPkgAssumed,
     totalPackageSugar,
     dailySugarPercent,
     effectiveDailyLimit,

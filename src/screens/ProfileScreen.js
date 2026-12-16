@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
+  Switch,
 } from 'react-native';
 import { storageService } from '../services/storage';
 import { clearCustomDataset } from '../services/datasetMatcher';
@@ -40,6 +41,7 @@ export default function ProfileScreen({
   const [healthFocus, setHealthFocus] = useState(userProfile?.healthFocus || 'umum');
   const [dailySugarLimit, setDailySugarLimit] = useState(String(userProfile?.dailySugarLimit || 50));
   const [geminiKey, setGeminiKey] = useState('');
+  const [autoCalculateEnabled, setAutoCalculateEnabled] = useState(true);
   const [errors, setErrors] = useState({});
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClearCustom, setConfirmClearCustom] = useState(false);
@@ -51,7 +53,18 @@ export default function ProfileScreen({
     getGeminiApiKey().then(key => {
       if (key) setGeminiKey(key);
     });
+    storageService.getAutoCalculateEnabled?.().then(enabled => {
+      if (typeof enabled === 'boolean') setAutoCalculateEnabled(enabled);
+    });
   }, []);
+
+  const handleToggleAutoCalculate = async (next) => {
+    setAutoCalculateEnabled(next);
+    await storageService.saveAutoCalculateEnabled?.(next);
+    if (onShowToast) {
+      onShowToast(next ? 'Hitung otomatis diaktifkan' : 'Hitung otomatis dinonaktifkan');
+    }
+  };
 
   const handleSaveGeminiKey = async () => {
     const ok = await saveGeminiApiKey(geminiKey);
@@ -292,6 +305,32 @@ export default function ProfileScreen({
         >
           <Text style={[TYPE.subMedium, { color: t.brand }]}>Simpan API Key</Text>
         </TouchableOpacity>
+
+        <View
+          style={[
+            styles.infoRow,
+            {
+              borderBottomWidth: 0,
+              borderTopWidth: HAIRLINE,
+              borderTopColor: t.border,
+              marginTop: SPACE.md,
+              paddingTop: SPACE.md,
+            },
+          ]}
+        >
+          <View style={{ flex: 1, paddingRight: SPACE.sm }}>
+            <Text style={[TYPE.subSemi, { color: t.text }]}>Hitung otomatis bila AI yakin</Text>
+            <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+              Lewati form verifikasi saat 2× baca sama dan terkonfirmasi.
+            </Text>
+          </View>
+          <Switch
+            value={autoCalculateEnabled}
+            onValueChange={handleToggleAutoCalculate}
+            accessibilityLabel="Hitung otomatis bila AI yakin"
+            trackColor={{ false: t.border, true: t.brand }}
+          />
+        </View>
       </View>
 
       {/* Danger Zone */}
