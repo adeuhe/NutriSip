@@ -9,12 +9,15 @@ import {
   ActivityIndicator,
   Platform,
   BackHandler,
+  Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from './src/services/storage';
 import { DEFAULT_NUTRI_CONFIG } from './src/services/nutritionCalculator';
 import { getCachedConfig, syncRemoteConfig } from './src/services/configService';
 import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from './src/theme';
+import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
+import { ThemedView, ThemedText } from './src/components/ThemedViews';
 import { ToastBar } from './src/components/FeedbackUI';
 
 // Screens & Components
@@ -29,10 +32,94 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [userProfile, setUserProfile] = useState(null);
   const [scanHistory, setScanHistory] = useState([]);
-  const [activeTab, setActiveTab] = useState('scan');
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [initialDarkMode, setInitialDarkMode] = useState(false);
   const [activeConfig, setActiveConfig] = useState(DEFAULT_NUTRI_CONFIG);
 
+  const loadAppData = async () => {
+    const [profile, history] = await Promise.all([
+      storageService.getUserProfile(),
+      storageService.getScanHistory(),
+    ]);
+    setUserProfile(profile);
+    setScanHistory(history);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      storageService.getUserProfile(),
+      storageService.getScanHistory(),
+      storageService.getDarkMode(),
+      getCachedConfig(),
+    ]).then(([profile, history, darkPref, cachedCfg]) => {
+      if (!active) return;
+      setUserProfile(profile);
+      setScanHistory(history);
+      setInitialDarkMode(Boolean(darkPref));
+      setActiveConfig(cachedCfg || DEFAULT_NUTRI_CONFIG);
+      setLoading(false);
+
+      syncRemoteConfig()
+        .then(res => {
+          if (active && res?.config) {
+            setActiveConfig(res.config);
+          }
+        })
+        .catch(() => {});
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loading) {
+    const t = getTheme(initialDarkMode);
+    const loadingContent = (
+      <View style={[styles.loadingContainer, { backgroundColor: t.bg }]}>
+        <ActivityIndicator size="large" color={t.brand} />
+        <Text style={[TYPE.sub, { color: t.muted }]}>Memuat data...</Text>
+      </View>
+    );
+    if (Platform.OS !== 'web') return loadingContent;
+    return (
+      <View style={[styles.webBackdrop, { backgroundColor: t.surfaceMuted }]}>
+        <View style={[styles.webShell, { backgroundColor: t.bg, borderColor: t.border }]}>
+          {loadingContent}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <ThemeProvider
+      initialDarkMode={initialDarkMode}
+      onThemeChange={next => {
+        storageService.saveDarkMode(next);
+      }}
+    >
+      <AppShell
+        userProfile={userProfile}
+        setUserProfile={setUserProfile}
+        scanHistory={scanHistory}
+        setScanHistory={setScanHistory}
+        activeConfig={activeConfig}
+        loadAppData={loadAppData}
+      />
+    </ThemeProvider>
+  );
+}
+
+function AppShell({
+  userProfile,
+  setUserProfile,
+  scanHistory,
+  setScanHistory,
+  activeConfig,
+  loadAppData,
+}) {
+  const { isDarkMode, colors, staticColors, statusBarStyle, toggleTheme } = useTheme();
+  const [activeTab, setActiveTab] = useState('scan');
   const [toast, setToast] = useState({ visible: false, message: '', actionLabel: null, onAction: null });
   const toastTimerRef = useRef(null);
 
@@ -50,47 +137,6 @@ export default function App() {
     };
   }, []);
 
-  const loadAppData = async () => {
-    const [profile, history, darkPref] = await Promise.all([
-      storageService.getUserProfile(),
-      storageService.getScanHistory(),
-      storageService.getDarkMode(),
-    ]);
-    setUserProfile(profile);
-    setScanHistory(history);
-    setIsDarkMode(Boolean(darkPref));
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      storageService.getUserProfile(),
-      storageService.getScanHistory(),
-      storageService.getDarkMode(),
-      getCachedConfig(),
-    ]).then(([profile, history, darkPref, cachedCfg]) => {
-      if (!active) return;
-      setUserProfile(profile);
-      setScanHistory(history);
-      setIsDarkMode(Boolean(darkPref));
-      setActiveConfig(cachedCfg || DEFAULT_NUTRI_CONFIG);
-      setLoading(false);
-
-      // Sinkronisasi remote di latar belakang tanpa menunda UI
-      syncRemoteConfig()
-        .then(res => {
-          if (active && res?.config) {
-            setActiveConfig(res.config);
-          }
-        })
-        .catch(() => {});
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -102,12 +148,6 @@ export default function App() {
     });
     return () => sub.remove();
   }, [activeTab]);
-
-  const handleToggleDarkMode = async () => {
-    const next = !isDarkMode;
-    setIsDarkMode(next);
-    await storageService.saveDarkMode(next);
-  };
 
   const handleOnboardingComplete = newProfile => {
     setUserProfile(newProfile);
@@ -133,35 +173,21 @@ export default function App() {
     setUserProfile(null);
   };
 
-  const t = getTheme(isDarkMode);
-
   const wrapShell = content => {
     if (Platform.OS !== 'web') return content;
     return (
-      <View style={[styles.webBackdrop, { backgroundColor: t.surfaceMuted }]}>
-        <View style={[styles.webShell, { backgroundColor: t.bg, borderColor: t.border }]}>
+      <ThemedView bg="surfaceMuted" style={styles.webBackdrop}>
+        <ThemedView bg="bg" borderColor="border" style={styles.webShell}>
           {content}
-        </View>
-      </View>
+        </ThemedView>
+      </ThemedView>
     );
   };
-
-  if (loading) {
-    return wrapShell(
-      <View style={[styles.loadingContainer, { backgroundColor: t.bg }]}>
-        <ActivityIndicator size="large" color={t.brand} />
-        <Text style={[TYPE.sub, { color: t.muted }]}>Memuat data...</Text>
-      </View>
-    );
-  }
 
   if (!userProfile || !userProfile.isConfigured) {
     return wrapShell(
       <>
-        <StatusBar
-          barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-          backgroundColor={t.bg}
-        />
+        <StatusBar barStyle={statusBarStyle} backgroundColor={staticColors.bg} />
         <OnboardingScreen isDarkMode={isDarkMode} onComplete={handleOnboardingComplete} />
       </>
     );
@@ -231,108 +257,100 @@ export default function App() {
   };
 
   return wrapShell(
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: t.bg }]}>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={t.surface}
-      />
+    <Animated.View style={[styles.safeArea, { backgroundColor: colors.bg }]}>
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar barStyle={statusBarStyle} backgroundColor={staticColors.surface} />
 
-      <Header
-        userProfile={userProfile}
-        onOpenProfile={() => setActiveTab('profile')}
-        onOpenHistory={() => setActiveTab('history')}
-        isHistoryActive={activeTab === 'history'}
-        isDarkMode={isDarkMode}
-        onToggleDarkMode={handleToggleDarkMode}
-      />
+        <Header
+          userProfile={userProfile}
+          onOpenProfile={() => setActiveTab('profile')}
+          onOpenHistory={() => setActiveTab('history')}
+          isHistoryActive={activeTab === 'history'}
+          isDarkMode={isDarkMode}
+          onToggleDarkMode={toggleTheme}
+        />
 
-      <View style={styles.body}>{renderTabContent()}</View>
+        <View style={styles.body}>{renderTabContent()}</View>
 
-      <ToastBar
-        visible={toast.visible}
-        message={toast.message}
-        actionLabel={toast.actionLabel}
-        onAction={toast.onAction}
-        isDarkMode={isDarkMode}
-      />
+        <ToastBar
+          visible={toast.visible}
+          message={toast.message}
+          actionLabel={toast.actionLabel}
+          onAction={toast.onAction}
+          isDarkMode={isDarkMode}
+        />
 
-      {/* 3-column Bottom Tab Bar */}
-      <View style={[styles.bottomNav, { backgroundColor: t.surface, borderTopColor: t.border }]}>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('home')}
-          activeOpacity={0.7}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'home' }}
-          accessibilityLabel="Beranda"
-        >
-          <Ionicons
-            name={activeTab === 'home' ? 'home' : 'home-outline'}
-            size={22}
-            color={activeTab === 'home' ? t.brand : t.muted}
-          />
-          <Text
-            style={[
-              TYPE.small,
-              {
-                color: activeTab === 'home' ? t.brand : t.muted,
-                fontWeight: activeTab === 'home' ? '600' : '400',
-                marginTop: 2,
-              },
-            ]}
+        {/* 3-column Bottom Tab Bar */}
+        <ThemedView bg="surface" borderColor="border" style={styles.bottomNav}>
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('home')}
+            activeOpacity={0.7}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'home' }}
+            accessibilityLabel="Beranda"
           >
-            Beranda
-          </Text>
-        </TouchableOpacity>
+            <Ionicons
+              name={activeTab === 'home' ? 'home' : 'home-outline'}
+              size={22}
+              color={activeTab === 'home' ? staticColors.brand : staticColors.muted}
+            />
+            <ThemedText
+              color={activeTab === 'home' ? 'brand' : 'muted'}
+              style={[
+                TYPE.small,
+                {
+                  fontWeight: activeTab === 'home' ? '600' : '400',
+                  marginTop: 2,
+                },
+              ]}
+            >
+              Beranda
+            </ThemedText>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('scan')}
-          activeOpacity={0.8}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'scan' }}
-          accessibilityLabel="Pindai minuman"
-        >
-          <View
-            style={[
-              styles.scanPill,
-              {
-                backgroundColor: t.brand,
-              },
-            ]}
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('scan')}
+            activeOpacity={0.8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'scan' }}
+            accessibilityLabel="Pindai minuman"
           >
-            <Ionicons name="camera-outline" size={22} color={t.onBrand} />
-          </View>
-        </TouchableOpacity>
+            <ThemedView bg="brand" style={styles.scanPill}>
+              <Ionicons name="camera-outline" size={22} color={staticColors.onBrand} />
+            </ThemedView>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('profile')}
-          activeOpacity={0.7}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'profile' }}
-          accessibilityLabel="Profil"
-        >
-          <Ionicons
-            name={activeTab === 'profile' ? 'person' : 'person-outline'}
-            size={22}
-            color={activeTab === 'profile' ? t.brand : t.muted}
-          />
-          <Text
-            style={[
-              TYPE.small,
-              {
-                color: activeTab === 'profile' ? t.brand : t.muted,
-                fontWeight: activeTab === 'profile' ? '600' : '400',
-                marginTop: 2,
-              },
-            ]}
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('profile')}
+            activeOpacity={0.7}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'profile' }}
+            accessibilityLabel="Profil"
           >
-            Profil
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+            <Ionicons
+              name={activeTab === 'profile' ? 'person' : 'person-outline'}
+              size={22}
+              color={activeTab === 'profile' ? staticColors.brand : staticColors.muted}
+            />
+            <ThemedText
+              color={activeTab === 'profile' ? 'brand' : 'muted'}
+              style={[
+                TYPE.small,
+                {
+                  fontWeight: activeTab === 'profile' ? '600' : '400',
+                  marginTop: 2,
+                },
+              ]}
+            >
+              Profil
+            </ThemedText>
+          </TouchableOpacity>
+        </ThemedView>
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 

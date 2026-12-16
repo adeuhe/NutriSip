@@ -1,19 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   SectionList,
-  TextInput,
+  Animated,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { storageService } from '../services/storage';
 import { groupHistoryByDay, formatDayHeaderLabel } from '../services/dailyIntake';
 import { ConfirmDialog } from '../components/FeedbackUI';
 import { GradeBadge, NutrientColumns } from '../components/GradeDisplay';
+import { AnimatedTextInput, ThemedIcon } from '../components/ThemedViews';
+import { useTheme } from '../theme/ThemeContext';
 import {
-  getTheme,
   getGradeBadgeStyle,
   GRADE_PALETTE,
   TYPE,
@@ -33,7 +32,8 @@ export default function HistoryScreen({
   onNavigateToScan,
   onShowToast,
 }) {
-  const t = getTheme(isDarkMode);
+  const { colors: t, staticColors, isDarkMode: ctxDark } = useTheme(isDarkMode);
+  const effectiveDark = isDarkMode !== undefined ? isDarkMode : ctxDark;
   const [selectedFilter, setSelectedFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('newest');
@@ -83,29 +83,29 @@ export default function HistoryScreen({
 
   const renderItem = ({ item }) => {
     const badge = getGradeBadgeStyle(item.overallGrade);
-    const pillBg = isDarkMode ? badge.tintDark : badge.tintLight;
+    const pillBg = effectiveDark ? badge.tintDark : badge.tintLight;
     const pillText = t.gradeText[item.overallGrade] || t.text;
 
     return (
-      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+      <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
         <View style={styles.cardTop}>
           <GradeBadge grade={item.overallGrade} size={36} fontSize={18} />
 
           <View style={styles.centerInfo}>
-            <Text style={[TYPE.bodyMedium, { color: t.text }]} numberOfLines={2}>
+            <Animated.Text style={[TYPE.bodyMedium, { color: t.text }]} numberOfLines={2}>
               {item.productName}
-            </Text>
-            <Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
+            </Animated.Text>
+            <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
               {formatDateId(item.timestamp)}
               {item.configVersion ? ` · Konfig v${item.configVersion}` : ''}
-            </Text>
+            </Animated.Text>
           </View>
 
           <View style={styles.rightCol}>
             <View style={[styles.scorePill, { backgroundColor: pillBg }]}>
-              <Text style={[TYPE.captionMedium, { color: pillText, fontWeight: '600' }]}>
+              <Animated.Text style={[TYPE.captionMedium, { color: pillText, fontWeight: '600' }]}>
                 {item.score}
-              </Text>
+              </Animated.Text>
             </View>
             <TouchableOpacity
               style={styles.deleteBtn}
@@ -119,7 +119,7 @@ export default function HistoryScreen({
               accessibilityRole="button"
               accessibilityLabel={`Hapus ${item.productName}`}
             >
-              <Ionicons name="trash-outline" size={18} color={t.muted} />
+              <ThemedIcon name="trash-outline" size={18} colorKey="muted" />
             </TouchableOpacity>
           </View>
         </View>
@@ -131,20 +131,20 @@ export default function HistoryScreen({
           sugarLevel={item.sugarLevel}
           sodiumLevel={item.sodiumLevel}
           fatLevel={item.fatLevel}
-          isDarkMode={isDarkMode}
+          isDarkMode={effectiveDark}
         />
-      </View>
+      </Animated.View>
     );
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: t.bg }]}>
+    <Animated.View style={[styles.container, { backgroundColor: t.bg }]}>
       <View style={styles.headerBlock}>
-        <Text style={[TYPE.h1, { color: t.text }]}>Riwayat</Text>
+        <Animated.Text style={[TYPE.h1, { color: t.text }]}>Riwayat</Animated.Text>
         <View style={styles.subRow}>
-          <Text style={[TYPE.caption, { color: t.muted }]}>
+          <Animated.Text style={[TYPE.caption, { color: t.muted }]}>
             {filteredCount} produk · Nilai per 100 ml
-          </Text>
+          </Animated.Text>
           {safeHistory.length > 0 ? (
             <TouchableOpacity
               onPress={() => setConfirmClearAll(true)}
@@ -152,7 +152,7 @@ export default function HistoryScreen({
               accessibilityRole="button"
               accessibilityLabel="Hapus semua riwayat"
             >
-              <Text style={[TYPE.captionMedium, { color: t.danger }]}>Hapus semua</Text>
+              <Animated.Text style={[TYPE.captionMedium, { color: t.danger }]}>Hapus semua</Animated.Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -160,26 +160,27 @@ export default function HistoryScreen({
 
       {safeHistory.length > 3 ? (
         <View style={styles.searchRow}>
-          <TextInput
+          <AnimatedTextInput
             style={[
               styles.searchInput,
               { color: t.text, backgroundColor: t.surface, borderColor: t.border },
             ]}
             placeholder="Cari nama minuman..."
-            placeholderTextColor={t.muted}
+            placeholderTextColor={staticColors.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
             accessibilityLabel="Cari nama minuman"
           />
           <TouchableOpacity
-            style={[styles.sortBtn, { backgroundColor: t.surface, borderColor: t.border }]}
             onPress={() => setSortBy(prev => (prev === 'newest' ? 'lowestScore' : 'newest'))}
             accessibilityRole="button"
             accessibilityLabel="Ubah urutan riwayat"
           >
-            <Text style={[TYPE.captionMedium, { color: t.text }]}>
-              {sortBy === 'newest' ? 'Terbaru' : 'Skor terendah'}
-            </Text>
+            <Animated.View style={[styles.sortBtn, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <Animated.Text style={[TYPE.captionMedium, { color: t.text }]}>
+                {sortBy === 'newest' ? 'Terbaru' : 'Skor terendah'}
+              </Animated.Text>
+            </Animated.View>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -191,25 +192,28 @@ export default function HistoryScreen({
           return (
             <TouchableOpacity
               key={grade}
-              style={[
-                styles.filterPill,
-                {
-                  backgroundColor: active ? t.brand : t.surface,
-                  borderColor: active ? t.brand : t.border,
-                },
-              ]}
               onPress={() => setSelectedFilter(grade)}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
             >
-              <Text
+              <Animated.View
                 style={[
-                  TYPE.captionMedium,
-                  { color: active ? t.onBrand : t.muted },
+                  styles.filterPill,
+                  {
+                    backgroundColor: active ? t.brand : t.surface,
+                    borderColor: active ? t.brand : t.border,
+                  },
                 ]}
               >
-                {grade === 'ALL' ? 'Semua' : `Grade ${grade}`}
-              </Text>
+                <Animated.Text
+                  style={[
+                    TYPE.captionMedium,
+                    { color: active ? t.onBrand : t.muted },
+                  ]}
+                >
+                  {grade === 'ALL' ? 'Semua' : `Grade ${grade}`}
+                </Animated.Text>
+              </Animated.View>
             </TouchableOpacity>
           );
         })}
@@ -227,42 +231,45 @@ export default function HistoryScreen({
               ? GRADE_PALETTE.D.bg
               : section.percentOfLimit >= 75
                 ? GRADE_PALETTE.C.bg
-                : t.brand;
+                : staticColors.brand;
           return (
-            <View style={[styles.sectionHeader, { backgroundColor: t.bg }]}>
+            <Animated.View style={[styles.sectionHeader, { backgroundColor: t.bg }]}>
               <View style={styles.sectionTopRow}>
-                <Text style={[TYPE.subSemi, { color: t.text }]}>
+                <Animated.Text style={[TYPE.subSemi, { color: t.text }]}>
                   {section.title} · {section.totalCount} produk
-                </Text>
-                <Text style={[TYPE.captionMedium, { color: t.text }]}>
+                </Animated.Text>
+                <Animated.Text style={[TYPE.captionMedium, { color: t.text }]}>
                   {formatDecimalId(section.totalSugar, 1)} / {effectiveLimit} g · {Math.round(section.percentOfLimit)}%
-                </Text>
+                </Animated.Text>
               </View>
-              <View style={[styles.sectionTrack, { backgroundColor: t.surfaceMuted }]}>
+              <Animated.View style={[styles.sectionTrack, { backgroundColor: t.surfaceMuted }]}>
                 <View style={[styles.sectionFill, { width: `${pct}%`, backgroundColor: barColor }]} />
-              </View>
-            </View>
+              </Animated.View>
+            </Animated.View>
           );
         }}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View style={[styles.emptyBox, { backgroundColor: t.surface, borderColor: t.border }]}>
-            <Text style={[TYPE.bodyMedium, { color: t.text }]}>Belum ada riwayat</Text>
-            <Text style={[TYPE.sub, { color: t.muted, textAlign: 'center', marginTop: SPACE.xs }]}>
+          <Animated.View style={[styles.emptyBox, { backgroundColor: t.surface, borderColor: t.border }]}>
+            <Animated.Text style={[TYPE.bodyMedium, { color: t.text }]}>Belum ada riwayat</Animated.Text>
+            <Animated.Text style={[TYPE.sub, { color: t.muted, textAlign: 'center', marginTop: SPACE.xs }]}>
               Pindai label minuman kemasan untuk menyimpan dan memantau gizinya di sini.
-            </Text>
+            </Animated.Text>
             {onNavigateToScan ? (
               <TouchableOpacity
-                style={[styles.emptyBtn, { backgroundColor: t.brand }]}
                 onPress={onNavigateToScan}
                 accessibilityRole="button"
                 accessibilityLabel="Mulai pindai minuman"
               >
-                <Text style={[TYPE.subMedium, { color: t.onBrand }]}>Pindai minuman</Text>
+                <Animated.View style={[styles.emptyBtn, { backgroundColor: t.brand }]}>
+                  <Animated.Text style={[TYPE.subMedium, { color: t.onBrand }]}>
+                    Pindai minuman
+                  </Animated.Text>
+                </Animated.View>
               </TouchableOpacity>
             ) : null}
-          </View>
+          </Animated.View>
         }
       />
 
@@ -272,11 +279,11 @@ export default function HistoryScreen({
         message="Seluruh catatan minuman di perangkat ini akan dihapus permanen."
         confirmLabel="Hapus semua"
         destructive
-        isDarkMode={isDarkMode}
+        isDarkMode={effectiveDark}
         onCancel={() => setConfirmClearAll(false)}
         onConfirm={handleConfirmClearAll}
       />
-    </View>
+    </Animated.View>
   );
 }
 

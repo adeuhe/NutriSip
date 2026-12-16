@@ -2,17 +2,18 @@ import React, { useState } from 'react';
 import {
   Modal,
   View,
-  Text,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   Image,
+  Animated,
 } from 'react-native';
-import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
+import { AnimatedTextInput } from './ThemedViews';
+import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 const parseStrictInput = val => {
   const raw = String(val ?? '').trim().replace(',', '.');
@@ -31,7 +32,7 @@ export default function VerificationModal({
   onClose,
   onConfirmCalculation,
 }) {
-  const t = getTheme(isDarkMode);
+  const { colors: t, staticColors } = useTheme(isDarkMode);
   const [productName, setProductName] = useState(initialData?.productName || 'Minuman kemasan');
   const [servingSize, setServingSize] = useState(
     initialData?.servingSize ? String(initialData.servingSize) : ''
@@ -197,345 +198,349 @@ export default function VerificationModal({
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}
       >
-        <Pressable style={[styles.overlay, { backgroundColor: t.overlay }]} onPress={onClose}>
-          <Pressable
-            style={[styles.sheet, { backgroundColor: t.surface, borderColor: t.border }]}
-            onPress={e => e.stopPropagation()}
-          >
-            <View style={styles.topRow}>
-              <Text style={[TYPE.captionMedium, { color: t.muted }]}>
-                Langkah 2 dari 3 · Verifikasi angka
-              </Text>
-              <TouchableOpacity
-                onPress={onClose}
-                style={styles.closeTextBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Batal verifikasi"
-              >
-                <Text style={[TYPE.subMedium, { color: t.muted }]}>Batal</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={[TYPE.h2, { color: t.text, marginBottom: SPACE.xs }]}>
-              Periksa nilai gizi
-            </Text>
-            <Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.md }]}>
-              {initialData?.source === 'dataset'
-                ? 'Nilai diambil dari daftar referensi minuman. Ubah jika berbeda dengan kemasan Anda.'
-                : initialData?.source === 'ocr' && initialData?.isTableVisible === false
-                  ? 'Tabel nilai gizi tidak terbaca di foto. Isi atau periksa angka di bawah.'
-                  : initialData?.source === 'ocr'
-                    ? 'Hasil baca otomatis. Periksa sebelum menghitung grade.'
-                    : 'Masukkan nilai gizi per takaran saji dari label kemasan.'}
-            </Text>
-
-            <ScrollView
-              style={styles.scroll}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {previewImageUri ? (
-                <Image
-                  source={{ uri: previewImageUri }}
-                  style={[styles.thumb, { borderColor: t.border }]}
-                  resizeMode="cover"
-                />
-              ) : null}
-
-              <View style={styles.fieldGroup}>
-                <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
-                  Nama minuman
-                </Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    {
-                      color: t.text,
-                      backgroundColor: t.bg,
-                      borderColor: focusedField === 'name' ? t.brand : t.border,
-                    },
-                  ]}
-                  value={productName}
-                  onChangeText={setProductName}
-                  onFocus={() => setFocusedField('name')}
-                  onBlur={() => setFocusedField(null)}
-                  placeholder="Contoh: Teh melati botol"
-                  placeholderTextColor={t.muted}
-                  returnKeyType="next"
-                  accessibilityLabel="Nama minuman"
-                />
+        <Pressable style={styles.overlay} onPress={onClose}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.overlay }]} />
+          <Pressable style={styles.sheetWrap} onPress={e => e.stopPropagation()}>
+            <Animated.View style={[styles.sheet, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <View style={styles.topRow}>
+                <Animated.Text style={[TYPE.captionMedium, { color: t.muted }]}>
+                  Langkah 2 dari 3 · Verifikasi angka
+                </Animated.Text>
+                <TouchableOpacity
+                  onPress={onClose}
+                  style={styles.closeTextBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Batal verifikasi"
+                >
+                  <Animated.Text style={[TYPE.subMedium, { color: t.muted }]}>Batal</Animated.Text>
+                </TouchableOpacity>
               </View>
 
-              <View style={styles.rowTwo}>
-                <View style={styles.colHalf}>
-                  <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
-                    Takaran saji (ml)
-                  </Text>
-                  <TextInput
+              <Animated.Text style={[TYPE.h2, { color: t.text, marginBottom: SPACE.xs }]}>
+                Periksa nilai gizi
+              </Animated.Text>
+              <Animated.Text style={[TYPE.caption, { color: t.muted, marginBottom: SPACE.md }]}>
+                {initialData?.source === 'dataset'
+                  ? 'Nilai diambil dari daftar referensi minuman. Ubah jika berbeda dengan kemasan Anda.'
+                  : initialData?.source === 'ocr' && initialData?.isTableVisible === false
+                    ? 'Tabel nilai gizi tidak terbaca di foto. Isi atau periksa angka di bawah.'
+                    : initialData?.source === 'ocr'
+                      ? 'Hasil baca otomatis. Periksa sebelum menghitung grade.'
+                      : 'Masukkan nilai gizi per takaran saji dari label kemasan.'}
+              </Animated.Text>
+
+              <ScrollView
+                style={styles.scroll}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {previewImageUri ? (
+                  <Image
+                    source={{ uri: previewImageUri }}
+                    style={[styles.thumb, { borderColor: staticColors.border }]}
+                    resizeMode="cover"
+                  />
+                ) : null}
+
+                <View style={styles.fieldGroup}>
+                  <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                    Nama minuman
+                  </Animated.Text>
+                  <AnimatedTextInput
                     style={[
                       styles.input,
                       {
                         color: t.text,
                         backgroundColor: t.bg,
-                        borderColor: errors.servingSize
-                          ? t.danger
-                          : focusedField === 'serving'
-                            ? t.brand
-                            : suspiciousServing
-                              ? t.gradeText.C
-                              : t.border,
+                        borderColor: focusedField === 'name' ? t.brand : t.border,
                       },
                     ]}
-                    value={servingSize}
-                    onChangeText={handleServingSizeChange}
-                    onFocus={() => setFocusedField('serving')}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      validateAll();
-                    }}
-                    keyboardType="numeric"
-                    placeholder="240"
-                    placeholderTextColor={t.muted}
+                    value={productName}
+                    onChangeText={setProductName}
+                    onFocus={() => setFocusedField('name')}
+                    onBlur={() => setFocusedField(null)}
+                    placeholder="Contoh: Teh melati botol"
+                    placeholderTextColor={staticColors.muted}
                     returnKeyType="next"
-                    accessibilityLabel="Takaran saji dalam mililiter"
+                    accessibilityLabel="Nama minuman"
                   />
                 </View>
 
-                <View style={styles.colHalf}>
-                  <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
-                    Sajian per kemasan
-                  </Text>
-                  <TextInput
+                <View style={styles.rowTwo}>
+                  <View style={styles.colHalf}>
+                    <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                      Takaran saji (ml)
+                    </Animated.Text>
+                    <AnimatedTextInput
+                      style={[
+                        styles.input,
+                        {
+                          color: t.text,
+                          backgroundColor: t.bg,
+                          borderColor: errors.servingSize
+                            ? t.danger
+                            : focusedField === 'serving'
+                              ? t.brand
+                              : suspiciousServing
+                                ? t.gradeText.C
+                                : t.border,
+                        },
+                      ]}
+                      value={servingSize}
+                      onChangeText={handleServingSizeChange}
+                      onFocus={() => setFocusedField('serving')}
+                      onBlur={() => {
+                        setFocusedField(null);
+                        validateAll();
+                      }}
+                      keyboardType="numeric"
+                      placeholder="240"
+                      placeholderTextColor={staticColors.muted}
+                      returnKeyType="next"
+                      accessibilityLabel="Takaran saji dalam mililiter"
+                    />
+                  </View>
+
+                  <View style={styles.colHalf}>
+                    <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                      Sajian per kemasan
+                    </Animated.Text>
+                    <AnimatedTextInput
+                      style={[
+                        styles.input,
+                        {
+                          color: t.text,
+                          backgroundColor: t.bg,
+                          borderColor: errors.servingsPerContainer
+                            ? t.danger
+                            : focusedField === 'servingsCount'
+                              ? t.brand
+                              : packageSizeAssumed
+                                ? t.gradeText.C
+                                : t.border,
+                        },
+                      ]}
+                      value={servingsPerContainer}
+                      onChangeText={handleServingsPerContainerChange}
+                      onFocus={() => setFocusedField('servingsCount')}
+                      onBlur={() => {
+                        setFocusedField(null);
+                        validateAll();
+                      }}
+                      keyboardType="numeric"
+                      placeholder="Contoh: 1.5"
+                      placeholderTextColor={staticColors.muted}
+                      returnKeyType="next"
+                      accessibilityLabel="Sajian per kemasan"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Animated.Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+                    Volume kemasan (ml)
+                  </Animated.Text>
+                  <AnimatedTextInput
                     style={[
                       styles.input,
                       {
                         color: t.text,
                         backgroundColor: t.bg,
-                        borderColor: errors.servingsPerContainer
+                        borderColor: errors.packageSize
                           ? t.danger
-                          : focusedField === 'servingsCount'
+                          : focusedField === 'package'
                             ? t.brand
-                            : packageSizeAssumed
-                              ? t.gradeText.C
-                              : t.border,
+                            : t.border,
                       },
                     ]}
-                    value={servingsPerContainer}
-                    onChangeText={handleServingsPerContainerChange}
-                    onFocus={() => setFocusedField('servingsCount')}
+                    value={packageSize}
+                    onChangeText={handlePackageSizeChange}
+                    onFocus={() => setFocusedField('package')}
                     onBlur={() => {
                       setFocusedField(null);
                       validateAll();
                     }}
                     keyboardType="numeric"
-                    placeholder="Contoh: 1.5"
-                    placeholderTextColor={t.muted}
+                    placeholder={servingSize ? `${servingSize} (1 sajian)` : '250'}
+                    placeholderTextColor={staticColors.muted}
                     returnKeyType="next"
-                    accessibilityLabel="Sajian per kemasan"
+                    accessibilityLabel="Volume kemasan dalam mililiter"
                   />
                 </View>
-              </View>
 
-              <View style={styles.fieldGroup}>
-                <Text style={[TYPE.captionMedium, { color: t.text, marginBottom: SPACE.xs }]}>
-                  Volume kemasan (ml)
-                </Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    {
-                      color: t.text,
-                      backgroundColor: t.bg,
-                      borderColor: errors.packageSize
-                        ? t.danger
-                        : focusedField === 'package'
-                          ? t.brand
-                          : t.border,
-                    },
-                  ]}
-                  value={packageSize}
-                  onChangeText={handlePackageSizeChange}
-                  onFocus={() => setFocusedField('package')}
-                  onBlur={() => {
-                    setFocusedField(null);
-                    validateAll();
-                  }}
-                  keyboardType="numeric"
-                  placeholder={servingSize ? `${servingSize} (1 sajian)` : '250'}
-                  placeholderTextColor={t.muted}
-                  returnKeyType="next"
-                  accessibilityLabel="Volume kemasan dalam mililiter"
-                />
-              </View>
+                {packageSizeAssumed ? (
+                  <Animated.Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
+                    Sajian per kemasan tidak terbaca, mohon isi sesuai label
+                  </Animated.Text>
+                ) : null}
 
-              {packageSizeAssumed ? (
-                <Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
-                  Sajian per kemasan tidak terbaca, mohon isi sesuai label
-                </Text>
-              ) : null}
+                {errors.servingSize ? (
+                  <Animated.Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+                    {errors.servingSize}
+                  </Animated.Text>
+                ) : suspiciousServing ? (
+                  <Animated.Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
+                    Nilai di bawah 50 ml tampak kecil. Untuk minuman serbuk, isi volume air seduhan (mis. 150 ml), bukan berat bubuk.
+                  </Animated.Text>
+                ) : null}
 
-              {errors.servingSize ? (
-                <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
-                  {errors.servingSize}
-                </Text>
-              ) : suspiciousServing ? (
-                <Text style={[TYPE.caption, { color: t.gradeText.C, marginBottom: SPACE.sm }]}>
-                  Nilai di bawah 50 ml tampak kecil. Untuk minuman serbuk, isi volume air seduhan (mis. 150 ml), bukan berat bubuk.
-                </Text>
-              ) : null}
+                {errors.servingsPerContainer ? (
+                  <Animated.Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+                    {errors.servingsPerContainer}
+                  </Animated.Text>
+                ) : null}
 
-              {errors.servingsPerContainer ? (
-                <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
-                  {errors.servingsPerContainer}
-                </Text>
-              ) : null}
+                {errors.packageSize ? (
+                  <Animated.Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
+                    {errors.packageSize}
+                  </Animated.Text>
+                ) : null}
 
-              {errors.packageSize ? (
-                <Text style={[TYPE.caption, { color: t.danger, marginBottom: SPACE.sm }]}>
-                  {errors.packageSize}
-                </Text>
-              ) : null}
+                {/* 3 Nutrients */}
+                <Animated.View style={[styles.nutrientTable, { borderTopColor: t.border }]}>
+                  <Animated.View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
+                    <View style={styles.flex}>
+                      <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Gula (g)</Animated.Text>
+                      <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Animated.Text>
+                    </View>
+                    <AnimatedTextInput
+                      style={[
+                        styles.numInput,
+                        {
+                          color: t.text,
+                          backgroundColor: t.bg,
+                          borderColor: errors.sugar
+                            ? t.danger
+                            : focusedField === 'sugar'
+                              ? t.brand
+                              : suspiciousSugar
+                                ? t.gradeText.C
+                                : t.border,
+                        },
+                      ]}
+                      value={sugar}
+                      onChangeText={setSugar}
+                      onFocus={() => setFocusedField('sugar')}
+                      onBlur={() => {
+                        setFocusedField(null);
+                        validateAll();
+                      }}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={staticColors.muted}
+                      accessibilityLabel="Kadar gula dalam gram"
+                    />
+                  </Animated.View>
+                  {errors.sugar ? (
+                    <Animated.Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                      {errors.sugar}
+                    </Animated.Text>
+                  ) : suspiciousSugar ? (
+                    <Animated.Text style={[TYPE.caption, { color: t.gradeText.C, marginTop: SPACE.xs }]}>
+                      Angka gula tampak sangat tinggi, pastikan sesuai tabel kemasan.
+                    </Animated.Text>
+                  ) : null}
 
-              {/* 3 Nutrients */}
-              <View style={[styles.nutrientTable, { borderTopColor: t.border }]}>
-                <View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
-                  <View style={styles.flex}>
-                    <Text style={[TYPE.subMedium, { color: t.text }]}>Gula (g)</Text>
-                    <Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Text>
-                  </View>
-                  <TextInput
-                    style={[
-                      styles.numInput,
-                      {
-                        color: t.text,
-                        backgroundColor: t.bg,
-                        borderColor: errors.sugar
-                          ? t.danger
-                          : focusedField === 'sugar'
-                            ? t.brand
-                            : suspiciousSugar
-                              ? t.gradeText.C
+                  <Animated.View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
+                    <View style={styles.flex}>
+                      <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Natrium (mg)</Animated.Text>
+                      <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Kadar garam per saji</Animated.Text>
+                    </View>
+                    <AnimatedTextInput
+                      style={[
+                        styles.numInput,
+                        {
+                          color: t.text,
+                          backgroundColor: t.bg,
+                          borderColor: errors.sodium
+                            ? t.danger
+                            : focusedField === 'sodium'
+                              ? t.brand
                               : t.border,
-                      },
-                    ]}
-                    value={sugar}
-                    onChangeText={setSugar}
-                    onFocus={() => setFocusedField('sugar')}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      validateAll();
-                    }}
-                    keyboardType="numeric"
-                    placeholder="0"
-                    placeholderTextColor={t.muted}
-                    accessibilityLabel="Kadar gula dalam gram"
-                  />
-                </View>
-                {errors.sugar ? (
-                  <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
-                    {errors.sugar}
-                  </Text>
-                ) : suspiciousSugar ? (
-                  <Text style={[TYPE.caption, { color: t.gradeText.C, marginTop: SPACE.xs }]}>
-                    Angka gula tampak sangat tinggi, pastikan sesuai tabel kemasan.
-                  </Text>
-                ) : null}
+                        },
+                      ]}
+                      value={sodium}
+                      onChangeText={setSodium}
+                      onFocus={() => setFocusedField('sodium')}
+                      onBlur={() => {
+                        setFocusedField(null);
+                        validateAll();
+                      }}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={staticColors.muted}
+                      accessibilityLabel="Kadar natrium dalam miligram"
+                    />
+                  </Animated.View>
+                  {errors.sodium ? (
+                    <Animated.Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                      {errors.sodium}
+                    </Animated.Text>
+                  ) : null}
 
-                <View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
-                  <View style={styles.flex}>
-                    <Text style={[TYPE.subMedium, { color: t.text }]}>Natrium (mg)</Text>
-                    <Text style={[TYPE.caption, { color: t.muted }]}>Kadar garam per saji</Text>
-                  </View>
-                  <TextInput
-                    style={[
-                      styles.numInput,
-                      {
-                        color: t.text,
-                        backgroundColor: t.bg,
-                        borderColor: errors.sodium
-                          ? t.danger
-                          : focusedField === 'sodium'
-                            ? t.brand
-                            : t.border,
-                      },
-                    ]}
-                    value={sodium}
-                    onChangeText={setSodium}
-                    onFocus={() => setFocusedField('sodium')}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      validateAll();
-                    }}
-                    keyboardType="numeric"
-                    placeholder="0"
-                    placeholderTextColor={t.muted}
-                    accessibilityLabel="Kadar natrium dalam miligram"
-                  />
-                </View>
-                {errors.sodium ? (
-                  <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
-                    {errors.sodium}
-                  </Text>
-                ) : null}
+                  <Animated.View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
+                    <View style={styles.flex}>
+                      <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Lemak total (g)</Animated.Text>
+                      <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Animated.Text>
+                    </View>
+                    <AnimatedTextInput
+                      style={[
+                        styles.numInput,
+                        {
+                          color: t.text,
+                          backgroundColor: t.bg,
+                          borderColor: errors.fat
+                            ? t.danger
+                            : focusedField === 'fat'
+                              ? t.brand
+                              : t.border,
+                        },
+                      ]}
+                      value={fat}
+                      onChangeText={setFat}
+                      onFocus={() => setFocusedField('fat')}
+                      onBlur={() => {
+                        setFocusedField(null);
+                        validateAll();
+                      }}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={staticColors.muted}
+                      accessibilityLabel="Kadar lemak total dalam gram"
+                    />
+                  </Animated.View>
+                  {errors.fat ? (
+                    <Animated.Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
+                      {errors.fat}
+                    </Animated.Text>
+                  ) : null}
+                </Animated.View>
+              </ScrollView>
 
-                <View style={[styles.nutrientRow, { borderBottomColor: t.border }]}>
-                  <View style={styles.flex}>
-                    <Text style={[TYPE.subMedium, { color: t.text }]}>Lemak total (g)</Text>
-                    <Text style={[TYPE.caption, { color: t.muted }]}>Per takaran saji</Text>
-                  </View>
-                  <TextInput
-                    style={[
-                      styles.numInput,
-                      {
-                        color: t.text,
-                        backgroundColor: t.bg,
-                        borderColor: errors.fat
-                          ? t.danger
-                          : focusedField === 'fat'
-                            ? t.brand
-                            : t.border,
-                      },
-                    ]}
-                    value={fat}
-                    onChangeText={setFat}
-                    onFocus={() => setFocusedField('fat')}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      validateAll();
-                    }}
-                    keyboardType="numeric"
-                    placeholder="0"
-                    placeholderTextColor={t.muted}
-                    accessibilityLabel="Kadar lemak total dalam gram"
-                  />
-                </View>
-                {errors.fat ? (
-                  <Text style={[TYPE.caption, { color: t.danger, marginTop: SPACE.xs }]}>
-                    {errors.fat}
-                  </Text>
-                ) : null}
+              <View style={styles.footer}>
+                <TouchableOpacity
+                  style={styles.secondaryBtnWrap}
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="Batal"
+                >
+                  <Animated.View style={[styles.secondaryBtn, { borderColor: t.border }]}>
+                    <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Batal</Animated.Text>
+                  </Animated.View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.primaryBtnWrap}
+                  onPress={handleCalculate}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Hitung grade"
+                >
+                  <Animated.View style={[styles.primaryBtn, { backgroundColor: t.brand }]}>
+                    <Animated.Text style={[TYPE.subSemi, { color: t.onBrand }]}>Hitung grade</Animated.Text>
+                  </Animated.View>
+                </TouchableOpacity>
               </View>
-            </ScrollView>
-
-            <View style={styles.footer}>
-              <TouchableOpacity
-                style={[styles.secondaryBtn, { borderColor: t.border }]}
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Batal"
-              >
-                <Text style={[TYPE.subMedium, { color: t.text }]}>Batal</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.primaryBtn, { backgroundColor: t.brand }]}
-                onPress={handleCalculate}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Hitung grade"
-              >
-                <Text style={[TYPE.subSemi, { color: t.onBrand }]}>Hitung grade</Text>
-              </TouchableOpacity>
-            </View>
+            </Animated.View>
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
@@ -550,10 +555,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
-  sheet: {
+  sheetWrap: {
     width: '100%',
     maxWidth: 430,
     maxHeight: '88%',
+  },
+  sheet: {
+    width: '100%',
+    maxHeight: '100%',
     borderTopLeftRadius: RADIUS.modalTop,
     borderTopRightRadius: RADIUS.modalTop,
     borderTopWidth: HAIRLINE,
@@ -625,16 +634,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: SPACE.sm,
   },
-  secondaryBtn: {
+  secondaryBtnWrap: {
     flex: 1,
+  },
+  secondaryBtn: {
     height: 46,
     borderRadius: RADIUS.control,
     borderWidth: HAIRLINE,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryBtn: {
+  primaryBtnWrap: {
     flex: 2,
+  },
+  primaryBtn: {
     height: 46,
     borderRadius: RADIUS.control,
     alignItems: 'center',

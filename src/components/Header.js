@@ -1,27 +1,30 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { getTheme, TYPE, SPACE, HAIRLINE } from '../theme';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemedView, ThemedText, ThemedIcon, ThemeToggleButton } from './ThemedViews';
+import { TYPE, SPACE, HAIRLINE } from '../theme';
 
 export default function Header({
   userProfile,
   onOpenProfile,
   onOpenHistory,
   isHistoryActive = false,
-  isDarkMode,
+  isDarkMode: isDarkModeProp,
   onToggleDarkMode,
 }) {
-  const t = getTheme(isDarkMode);
+  const { isDarkMode: ctxDark, staticColors, toggleTheme } = useTheme(isDarkModeProp);
+  const effectiveDark = isDarkModeProp !== undefined ? isDarkModeProp : ctxDark;
   const rawName = (userProfile?.name || 'Tamu').trim();
   const shortName = rawName.split(/\s+/)[0] || rawName;
 
   return (
-    <View style={[styles.container, { backgroundColor: t.surface, borderBottomColor: t.border }]}>
+    <ThemedView bg="surface" borderColor="border" style={styles.container}>
       <View style={styles.brandRow}>
-        <MaterialCommunityIcons name="cup-water" size={20} color={t.brand} />
-        <Text style={[TYPE.h2, { color: t.text }]} numberOfLines={1}>
+        <MaterialCommunityIcons name="cup-water" size={20} color={staticColors.brand} />
+        <ThemedText color="text" style={TYPE.h2} numberOfLines={1}>
           NutriSip
-        </Text>
+        </ThemedText>
       </View>
 
       <View style={styles.actions}>
@@ -32,13 +35,14 @@ export default function Header({
           accessibilityRole="button"
           accessibilityLabel={`Profil ${rawName}`}
         >
-          <Text
-            style={[TYPE.captionMedium, { color: t.muted }]}
+          <ThemedText
+            color="muted"
+            style={TYPE.captionMedium}
             numberOfLines={1}
             ellipsizeMode="tail"
           >
             {shortName}
-          </Text>
+          </ThemedText>
         </TouchableOpacity>
 
         {onOpenHistory ? (
@@ -49,10 +53,10 @@ export default function Header({
             accessibilityRole="button"
             accessibilityLabel="Riwayat"
           >
-            <Ionicons
+            <ThemedIcon
               name={isHistoryActive ? 'time' : 'time-outline'}
               size={20}
-              color={isHistoryActive ? t.brand : t.text}
+              colorKey={isHistoryActive ? 'brand' : 'text'}
             />
           </TouchableOpacity>
         ) : null}
@@ -64,24 +68,15 @@ export default function Header({
           accessibilityRole="button"
           accessibilityLabel="Pengaturan profil"
         >
-          <Ionicons name="settings-outline" size={20} color={t.text} />
+          <ThemedIcon name="settings-outline" size={20} colorKey="text" />
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={onToggleDarkMode}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={isDarkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-        >
-          <Ionicons
-            name={isDarkMode ? 'sunny-outline' : 'moon-outline'}
-            size={20}
-            color={t.text}
-          />
-        </TouchableOpacity>
+        <ThemeToggleButton
+          isDarkMode={effectiveDark}
+          onPress={onToggleDarkMode || toggleTheme}
+        />
       </View>
-    </View>
+    </ThemedView>
   );
 }
 

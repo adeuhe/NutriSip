@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Image,
@@ -9,6 +8,7 @@ import {
   ScrollView,
   Platform,
   Linking,
+  Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -21,7 +21,8 @@ import { storageService } from '../services/storage';
 import { extractNutritionFromImage } from '../services/visionOcr';
 import { findBestDatasetMatch, saveToCustomDataset } from '../services/datasetMatcher';
 import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
-import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
+import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 const PRESET_BEVERAGE_SAMPLES = SEED_BEVERAGE_DATASET.slice(0, 4);
 
@@ -59,7 +60,7 @@ export default function ScannerScreen({
   isDarkMode = false,
   onScanSaved,
 }) {
-  const t = getTheme(isDarkMode);
+  const { colors: t, staticColors } = useTheme(isDarkMode);
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedImageBase64, setSelectedImageBase64] = useState(null);
   const [selectedImageMimeType, setSelectedImageMimeType] = useState('image/jpeg');
@@ -408,130 +409,139 @@ export default function ScannerScreen({
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: t.bg }]}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
-        Langkah 1 dari 3 · Ambil atau pilih foto
-      </Text>
-      <Text style={[TYPE.h1, { color: t.text, marginBottom: SPACE.md }]}>
-        Pindai label gizi
-      </Text>
+    <Animated.View style={[styles.container, { backgroundColor: t.bg }]}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <Animated.Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
+          Langkah 1 dari 3 · Ambil atau pilih foto
+        </Animated.Text>
+        <Animated.Text style={[TYPE.h1, { color: t.text, marginBottom: SPACE.md }]}>
+          Pindai label gizi
+        </Animated.Text>
 
-      {/* Minimal Viewfinder Frame */}
-      <View style={[styles.viewfinder, { borderColor: t.border, backgroundColor: t.surfaceMuted }]}>
+        {/* Minimal Viewfinder Frame */}
+        <Animated.View style={[styles.viewfinder, { borderColor: t.border, backgroundColor: t.surfaceMuted }]}>
+          {selectedImage ? (
+            <Image source={{ uri: selectedImage }} style={styles.previewImg} resizeMode="cover" />
+          ) : (
+            <View style={[styles.placeholder, { backgroundColor: '#17201B' }]}>
+              <View style={[styles.thinFrame, { borderColor: 'rgba(255,255,255,0.6)' }]} />
+              <Animated.Text style={[TYPE.sub, { color: '#FFFFFF', textAlign: 'center', paddingHorizontal: SPACE.xl }]}>
+                Luruskan tabel Informasi Nilai Gizi di dalam bingkai
+              </Animated.Text>
+            </View>
+          )}
+        </Animated.View>
+
         {selectedImage ? (
-          <Image source={{ uri: selectedImage }} style={styles.previewImg} resizeMode="cover" />
-        ) : (
-          <View style={[styles.placeholder, { backgroundColor: '#17201B' }]}>
-            <View style={[styles.thinFrame, { borderColor: 'rgba(255,255,255,0.6)' }]} />
-            <Text style={[TYPE.sub, { color: '#FFFFFF', textAlign: 'center', paddingHorizontal: SPACE.xl }]}>
-              Luruskan tabel Informasi Nilai Gizi di dalam bingkai
-            </Text>
+          <View style={styles.photoStatus}>
+            <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Foto siap dianalisis</Animated.Text>
+            <TouchableOpacity
+              onPress={() => {
+                setSelectedImage(null);
+                setSelectedImageBase64(null);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus foto terpilih"
+            >
+              <Animated.Text style={[TYPE.captionMedium, { color: t.danger }]}>Hapus foto</Animated.Text>
+            </TouchableOpacity>
           </View>
-        )}
-      </View>
+        ) : null}
 
-      {selectedImage ? (
-        <View style={styles.photoStatus}>
-          <Text style={[TYPE.caption, { color: t.muted }]}>Foto siap dianalisis</Text>
+        {/* Uniform Action Buttons */}
+        <View style={styles.btnRow}>
           <TouchableOpacity
-            onPress={() => {
-              setSelectedImage(null);
-              setSelectedImageBase64(null);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Hapus foto terpilih"
-          >
-            <Text style={[TYPE.captionMedium, { color: t.danger }]}>Hapus foto</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {/* Uniform Action Buttons */}
-      <View style={styles.btnRow}>
-        <TouchableOpacity
-          style={[styles.secondaryBtn, { backgroundColor: t.surface, borderColor: t.border }]}
-          onPress={handleTakePhoto}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Ambil foto"
-        >
-          <Ionicons name="camera-outline" size={18} color={t.brand} />
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Ambil foto</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.secondaryBtn, { backgroundColor: t.surface, borderColor: t.border }]}
-          onPress={handlePickFromGallery}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Pilih dari galeri"
-        >
-          <Ionicons name="images-outline" size={18} color={t.brand} />
-          <Text style={[TYPE.subMedium, { color: t.text }]}>Pilih dari galeri</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Primary Action */}
-      {analyzing ? (
-        <View style={[styles.loadingRow, { borderColor: t.border, backgroundColor: t.surface }]}>
-          <ActivityIndicator size="small" color={t.brand} />
-          <Text style={[TYPE.sub, { color: t.text, flex: 1 }]}>Membaca tabel gizi...</Text>
-          <TouchableOpacity
-            onPress={() => {
-              cancelAnalysisRef.current = true;
-              setAnalyzing(false);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Batalkan analisis"
-          >
-            <Text style={[TYPE.subMedium, { color: t.danger }]}>Batal</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <TouchableOpacity
-          style={[styles.primaryBtn, { backgroundColor: t.brand }]}
-          onPress={handleStartAnalysis}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel={selectedImage ? 'Analisis label foto' : 'Isi angka manual'}
-        >
-          <Text style={[TYPE.bodyMedium, { color: t.onBrand, fontWeight: '600' }]}>
-            {selectedImage ? 'Analisis label' : 'Isi angka manual'}
-          </Text>
-        </TouchableOpacity>
-      )}
-
-      {/* Samples Card */}
-      <View style={[styles.samplesCard, { backgroundColor: t.surface, borderColor: t.border }]}>
-        <Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
-          Sampel cepat
-        </Text>
-        {PRESET_BEVERAGE_SAMPLES.map((sample, idx) => (
-          <TouchableOpacity
-            key={sample.id || idx}
-            style={[
-              styles.sampleRow,
-              {
-                borderBottomColor: t.border,
-                borderBottomWidth: idx === PRESET_BEVERAGE_SAMPLES.length - 1 ? 0 : HAIRLINE,
-              },
-            ]}
-            onPress={() => handleSelectPreset(sample)}
+            style={styles.flex}
+            onPress={handleTakePhoto}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel={`Coba sampel ${sample.name}`}
+            accessibilityLabel="Ambil foto"
           >
-            <Text style={[TYPE.sub, { color: t.text, flex: 1 }]} numberOfLines={1}>
-              {sample.name}
-            </Text>
-            <Text style={[TYPE.caption, { color: t.brand }]}>{sample.category}</Text>
+            <Animated.View style={[styles.secondaryBtn, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <Ionicons name="camera-outline" size={18} color={staticColors.brand} />
+              <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Ambil foto</Animated.Text>
+            </Animated.View>
           </TouchableOpacity>
-        ))}
-      </View>
+
+          <TouchableOpacity
+            style={styles.flex}
+            onPress={handlePickFromGallery}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Pilih dari galeri"
+          >
+            <Animated.View style={[styles.secondaryBtn, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <Ionicons name="images-outline" size={18} color={staticColors.brand} />
+              <Animated.Text style={[TYPE.subMedium, { color: t.text }]}>Pilih dari galeri</Animated.Text>
+            </Animated.View>
+          </TouchableOpacity>
+        </View>
+
+        {/* Primary Action */}
+        {analyzing ? (
+          <Animated.View style={[styles.loadingRow, { borderColor: t.border, backgroundColor: t.surface }]}>
+            <ActivityIndicator size="small" color={staticColors.brand} />
+            <Animated.Text style={[TYPE.sub, { color: t.text, flex: 1 }]}>Membaca tabel gizi...</Animated.Text>
+            <TouchableOpacity
+              onPress={() => {
+                cancelAnalysisRef.current = true;
+                setAnalyzing(false);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Batalkan analisis"
+            >
+              <Animated.Text style={[TYPE.subMedium, { color: t.danger }]}>Batal</Animated.Text>
+            </TouchableOpacity>
+          </Animated.View>
+        ) : (
+          <TouchableOpacity
+            onPress={handleStartAnalysis}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={selectedImage ? 'Analisis label foto' : 'Isi angka manual'}
+          >
+            <Animated.View style={[styles.primaryBtn, { backgroundColor: t.brand }]}>
+              <Animated.Text style={[TYPE.bodyMedium, { color: t.onBrand, fontWeight: '600' }]}>
+                {selectedImage ? 'Analisis label' : 'Isi angka manual'}
+              </Animated.Text>
+            </Animated.View>
+          </TouchableOpacity>
+        )}
+
+        {/* Samples Card */}
+        <Animated.View style={[styles.samplesCard, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <Animated.Text style={[TYPE.subMedium, { color: t.text, marginBottom: SPACE.xs }]}>
+            Sampel cepat
+          </Animated.Text>
+          {PRESET_BEVERAGE_SAMPLES.map((sample, idx) => (
+            <TouchableOpacity
+              key={sample.id || idx}
+              onPress={() => handleSelectPreset(sample)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`Coba sampel ${sample.name}`}
+            >
+              <Animated.View
+                style={[
+                  styles.sampleRow,
+                  {
+                    borderBottomColor: t.border,
+                    borderBottomWidth: idx === PRESET_BEVERAGE_SAMPLES.length - 1 ? 0 : HAIRLINE,
+                  },
+                ]}
+              >
+                <Animated.Text style={[TYPE.sub, { color: t.text, flex: 1 }]} numberOfLines={1}>
+                  {sample.name}
+                </Animated.Text>
+                <Animated.Text style={[TYPE.caption, { color: t.brand }]}>{sample.category}</Animated.Text>
+              </Animated.View>
+            </TouchableOpacity>
+          ))}
+        </Animated.View>
 
       <VerificationModal
         visible={showVerificationModal}
@@ -573,11 +583,13 @@ export default function ScannerScreen({
         onCancel={() => setDialog(prev => ({ ...prev, visible: false }))}
         onConfirm={dialog.onConfirm}
       />
-    </ScrollView>
+      </ScrollView>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   container: { flex: 1 },
   content: {
     paddingHorizontal: SPACE.screen,

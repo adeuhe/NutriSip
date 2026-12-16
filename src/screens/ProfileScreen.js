@@ -10,7 +10,8 @@ import {
 import { storageService } from '../services/storage';
 import { getGeminiApiKey, saveGeminiApiKey } from '../services/visionOcr';
 import { ConfirmDialog } from '../components/FeedbackUI';
-import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
+import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 const FOCUS_MAP = {
   umum: 'Pola sehat seimbang',
@@ -26,7 +27,7 @@ export default function ProfileScreen({
   onResetProfile,
   onShowToast,
 }) {
-  const t = getTheme(isDarkMode);
+  const { colors: t } = useTheme(isDarkMode);
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(userProfile?.name || '');
   const [age, setAge] = useState(String(userProfile?.age || 21));

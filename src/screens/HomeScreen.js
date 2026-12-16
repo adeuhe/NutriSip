@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
   AppState,
+  Animated,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getDailyTotals, getLocalDateKey } from '../services/dailyIntake';
+import { useTheme } from '../theme/ThemeContext';
 import {
-  getTheme,
   GRADE_PALETTE,
   TYPE,
   SPACE,
@@ -32,7 +32,7 @@ export default function HomeScreen({
   isDarkMode = false,
   onNavigateToScan,
 }) {
-  const t = getTheme(isDarkMode);
+  const { colors: t, staticColors } = useTheme(isDarkMode);
   const [, setForegroundTick] = useState(0);
 
   useEffect(() => {
@@ -74,155 +74,162 @@ export default function HomeScreen({
     rawPct >= 100 ? GRADE_PALETTE.D.bg : rawPct >= 75 ? GRADE_PALETTE.C.bg : t.brand;
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: t.bg }]}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Greeting */}
-      <View style={styles.greeting}>
-        <Text style={[TYPE.h1, { color: t.text }]}>Halo, {userName}</Text>
-        <Text style={[TYPE.sub, { color: t.muted, marginTop: SPACE.xs }]}>
-          Pantauan aktif: {FOCUS_LABELS[healthFocus] || FOCUS_LABELS.umum}
-        </Text>
-      </View>
-
-      {/* Primary CTA */}
-      <TouchableOpacity
-        style={[styles.primaryBtn, { backgroundColor: t.brand }]}
-        onPress={onNavigateToScan}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityLabel="Pindai minuman kemasan"
+    <Animated.View style={[styles.container, { backgroundColor: t.bg }]}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={[TYPE.bodyMedium, { color: t.onBrand, fontWeight: '600' }]}>
-          Pindai minuman
-        </Text>
-      </TouchableOpacity>
-
-      {/* Daily Sugar Progress Card */}
-      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-        <View style={styles.rowBetween}>
-          <Text style={[TYPE.subSemi, { color: t.text }]}>Asupan gula hari ini</Text>
-          <Text style={[TYPE.subSemi, { color: t.text }]}>
-            {formatDecimalId(todaySugar, 1)} / {dailyLimit} g
-          </Text>
+        {/* Greeting */}
+        <View style={styles.greeting}>
+          <Animated.Text style={[TYPE.h1, { color: t.text }]}>Halo, {userName}</Animated.Text>
+          <Animated.Text style={[TYPE.sub, { color: t.muted, marginTop: SPACE.xs }]}>
+            Pantauan aktif: {FOCUS_LABELS[healthFocus] || FOCUS_LABELS.umum}
+          </Animated.Text>
         </View>
-        <View style={[styles.track, { backgroundColor: t.surfaceMuted }]}>
-          <View style={[styles.fill, { width: `${clampedPct}%`, backgroundColor: barColor }]} />
-        </View>
-        <Text style={[TYPE.caption, { color: t.muted }]}>
-          {todaySugar <= 0
-            ? 'Belum ada minuman yang disimpan hari ini. Pindai minuman untuk mulai mencatat.'
-            : `${Math.round(rawPct)}% dari target harian Anda (anjuran Kemenkes maksimal ${dailyLimit} g/hari).`}
-        </Text>
 
-        {/* Mini-tren 7 hari terakhir */}
-        <View style={[styles.trendWrap, { borderTopColor: t.border }]}>
-          <Text style={[TYPE.small, { color: t.muted, marginBottom: SPACE.sm }]}>
-            Tren 7 hari terakhir
-          </Text>
-          <View style={styles.trendBarsRow}>
-            {dailyTotals.map(day => {
-              const dayPct = dailyLimit > 0 ? (day.totalSugar / dailyLimit) * 100 : 0;
-              const barPct = Math.min(100, Math.max(0, dayPct));
-              const dayColor =
-                dayPct >= 100
-                  ? GRADE_PALETTE.D.bg
-                  : dayPct >= 75
-                    ? GRADE_PALETTE.C.bg
-                    : day.isToday
-                      ? t.brand
-                      : t.muted;
-              return (
-                <View key={day.dateKey} style={styles.trendCol}>
-                  <View style={[styles.trendTrack, { backgroundColor: t.surfaceMuted }]}>
-                    <View
+        {/* Primary CTA */}
+        <TouchableOpacity
+          onPress={onNavigateToScan}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Pindai minuman kemasan"
+        >
+          <Animated.View style={[styles.primaryBtn, { backgroundColor: t.brand }]}>
+            <Animated.Text style={[TYPE.bodyMedium, { color: t.onBrand, fontWeight: '600' }]}>
+              Pindai minuman
+            </Animated.Text>
+          </Animated.View>
+        </TouchableOpacity>
+
+        {/* Daily Sugar Progress Card */}
+        <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <View style={styles.rowBetween}>
+            <Animated.Text style={[TYPE.subSemi, { color: t.text }]}>Asupan gula hari ini</Animated.Text>
+            <Animated.Text style={[TYPE.subSemi, { color: t.text }]}>
+              {formatDecimalId(todaySugar, 1)} / {dailyLimit} g
+            </Animated.Text>
+          </View>
+          <Animated.View style={[styles.track, { backgroundColor: t.surfaceMuted }]}>
+            <View style={[styles.fill, { width: `${clampedPct}%`, backgroundColor: barColor }]} />
+          </Animated.View>
+          <Animated.Text style={[TYPE.caption, { color: t.muted }]}>
+            {todaySugar <= 0
+              ? 'Belum ada minuman yang disimpan hari ini. Pindai minuman untuk mulai mencatat.'
+              : `${Math.round(rawPct)}% dari target harian Anda (anjuran Kemenkes maksimal ${dailyLimit} g/hari).`}
+          </Animated.Text>
+
+          {/* Mini-tren 7 hari terakhir */}
+          <Animated.View style={[styles.trendWrap, { borderTopColor: t.border }]}>
+            <Animated.Text style={[TYPE.small, { color: t.muted, marginBottom: SPACE.sm }]}>
+              Tren 7 hari terakhir
+            </Animated.Text>
+            <View style={styles.trendBarsRow}>
+              {dailyTotals.map(day => {
+                const dayPct = dailyLimit > 0 ? (day.totalSugar / dailyLimit) * 100 : 0;
+                const barPct = Math.min(100, Math.max(0, dayPct));
+                const dayColor =
+                  dayPct >= 100
+                    ? GRADE_PALETTE.D.bg
+                    : dayPct >= 75
+                      ? GRADE_PALETTE.C.bg
+                      : day.isToday
+                        ? staticColors.brand
+                        : staticColors.muted;
+                return (
+                  <View key={day.dateKey} style={styles.trendCol}>
+                    <Animated.View style={[styles.trendTrack, { backgroundColor: t.surfaceMuted }]}>
+                      <View
+                        style={[
+                          styles.trendFill,
+                          {
+                            height: day.totalSugar > 0 ? `${Math.max(8, barPct)}%` : '0%',
+                            backgroundColor: dayColor,
+                          },
+                        ]}
+                      />
+                    </Animated.View>
+                    <Animated.Text
                       style={[
-                        styles.trendFill,
+                        TYPE.small,
                         {
-                          height: day.totalSugar > 0 ? `${Math.max(8, barPct)}%` : '0%',
-                          backgroundColor: dayColor,
+                          color: day.isToday ? t.brand : t.muted,
+                          fontWeight: day.isToday ? '600' : '400',
+                          marginTop: 4,
                         },
                       ]}
-                    />
+                    >
+                      {day.shortDayLabel}
+                    </Animated.Text>
                   </View>
-                  <Text
-                    style={[
-                      TYPE.small,
-                      {
-                        color: day.isToday ? t.brand : t.muted,
-                        fontWeight: day.isToday ? '600' : '400',
-                        marginTop: 4,
-                      },
-                    ]}
-                  >
-                    {day.shortDayLabel}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-        </View>
-      </View>
-
-      {/* Summary Card with A-D Distribution Bar */}
-      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-        <Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.md }]}>
-          Ringkasan pindaian
-        </Text>
-
-        <View style={styles.statsRow}>
-          <View style={styles.statCol}>
-            <Text style={[TYPE.h1, { color: t.text }]}>{totalScans}</Text>
-            <Text style={[TYPE.caption, { color: t.muted }]}>Total dicek</Text>
-          </View>
-          <View style={styles.statCol}>
-            <Text style={[TYPE.h1, { color: t.brand }]}>{formatDecimalId(avgSugar, 1)} g</Text>
-            <Text style={[TYPE.caption, { color: t.muted }]}>Rata gula / 100 ml</Text>
-          </View>
-        </View>
-
-        {/* Horizontal Grade Distribution Bar */}
-        <View style={[styles.distTrack, { backgroundColor: t.surfaceMuted }]}>
-          {totalScans > 0 ? (
-            <>
-              {countA > 0 ? <View style={{ flex: countA, backgroundColor: GRADE_PALETTE.A.bg }} /> : null}
-              {countB > 0 ? <View style={{ flex: countB, backgroundColor: GRADE_PALETTE.B.bg }} /> : null}
-              {countC > 0 ? <View style={{ flex: countC, backgroundColor: GRADE_PALETTE.C.bg }} /> : null}
-              {countD > 0 ? <View style={{ flex: countD, backgroundColor: GRADE_PALETTE.D.bg }} /> : null}
-            </>
-          ) : null}
-        </View>
-
-        <View style={styles.legendRow}>
-          {[
-            { g: 'A', c: countA },
-            { g: 'B', c: countB },
-            { g: 'C', c: countC },
-            { g: 'D', c: countD },
-          ].map(item => (
-            <View key={item.g} style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: GRADE_PALETTE[item.g].bg }]} />
-              <Text style={[TYPE.caption, { color: t.muted }]}>
-                {item.g}: {item.c}
-              </Text>
+                );
+              })}
             </View>
-          ))}
-        </View>
-      </View>
+          </Animated.View>
+        </Animated.View>
 
-      {/* MBDK Education Card */}
-      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-        <View style={styles.eduHeader}>
-          <MaterialCommunityIcons name="cup-water" size={18} color={t.brand} />
-          <Text style={[TYPE.subSemi, { color: t.text }]}>Tentang Nutri-Grade & MBDK</Text>
-        </View>
-        <Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.sm }]}>
-          Minuman Berpemanis Dalam Kemasan (MBDK) mengandung gula cair yang cepat diserap tubuh. Nutri-Grade menilai gula, natrium (garam), dan lemak total per 100 ml dari A (terbaik) hingga D (perlu dibatasi).
-        </Text>
-      </View>
-    </ScrollView>
+        {/* Summary Card with A-D Distribution Bar */}
+        <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <Animated.Text style={[TYPE.subSemi, { color: t.text, marginBottom: SPACE.md }]}>
+            Ringkasan pindaian
+          </Animated.Text>
+
+          <View style={styles.statsRow}>
+            <View style={styles.statCol}>
+              <Animated.Text style={[TYPE.h1, { color: t.text }]}>{totalScans}</Animated.Text>
+              <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Total dicek</Animated.Text>
+            </View>
+            <View style={styles.statCol}>
+              <Animated.Text style={[TYPE.h1, { color: t.brand }]}>
+                {formatDecimalId(avgSugar, 1)} g
+              </Animated.Text>
+              <Animated.Text style={[TYPE.caption, { color: t.muted }]}>Rata gula / 100 ml</Animated.Text>
+            </View>
+          </View>
+
+          {/* Horizontal Grade Distribution Bar */}
+          <Animated.View style={[styles.distTrack, { backgroundColor: t.surfaceMuted }]}>
+            {totalScans > 0 ? (
+              <>
+                {countA > 0 ? <View style={{ flex: countA, backgroundColor: GRADE_PALETTE.A.bg }} /> : null}
+                {countB > 0 ? <View style={{ flex: countB, backgroundColor: GRADE_PALETTE.B.bg }} /> : null}
+                {countC > 0 ? <View style={{ flex: countC, backgroundColor: GRADE_PALETTE.C.bg }} /> : null}
+                {countD > 0 ? <View style={{ flex: countD, backgroundColor: GRADE_PALETTE.D.bg }} /> : null}
+              </>
+            ) : null}
+          </Animated.View>
+
+          <View style={styles.legendRow}>
+            {[
+              { g: 'A', c: countA },
+              { g: 'B', c: countB },
+              { g: 'C', c: countC },
+              { g: 'D', c: countD },
+            ].map(item => (
+              <View key={item.g} style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: GRADE_PALETTE[item.g].bg }]} />
+                <Animated.Text style={[TYPE.caption, { color: t.muted }]}>
+                  {item.g}: {item.c}
+                </Animated.Text>
+              </View>
+            ))}
+          </View>
+        </Animated.View>
+
+        {/* MBDK Education Card */}
+        <Animated.View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <View style={styles.eduHeader}>
+            <MaterialCommunityIcons name="cup-water" size={18} color={staticColors.brand} />
+            <Animated.Text style={[TYPE.subSemi, { color: t.text }]}>
+              Tentang Nutri-Grade & MBDK
+            </Animated.Text>
+          </View>
+          <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: SPACE.sm }]}>
+            Minuman Berpemanis Dalam Kemasan (MBDK) mengandung gula cair yang cepat diserap tubuh. Nutri-Grade menilai gula, natrium (garam), dan lemak total per 100 ml dari A (terbaik) hingga D (perlu dibatasi).
+          </Animated.Text>
+        </Animated.View>
+      </ScrollView>
+    </Animated.View>
   );
 }
 

@@ -11,7 +11,8 @@ import {
   Platform,
 } from 'react-native';
 import { storageService } from '../services/storage';
-import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
+import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 const HEALTH_OPTIONS = [
   {
@@ -37,7 +38,7 @@ const HEALTH_OPTIONS = [
 ];
 
 export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
-  const t = getTheme(isDarkMode);
+  const { colors: t } = useTheme(isDarkMode);
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('Laki-laki');

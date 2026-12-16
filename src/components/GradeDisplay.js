@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { getTheme, getGradeBadgeStyle, TYPE, SPACE, RADIUS, formatDecimalId } from '../theme';
+import { View, Text, StyleSheet, Animated } from 'react-native';
+import { getGradeBadgeStyle, TYPE, SPACE, RADIUS, formatDecimalId } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 
 const LEVEL_STEPS = ['A', 'B', 'C', 'D'];
 
@@ -25,19 +26,19 @@ export function GradeBadge({ grade, size = 36, fontSize = 18 }) {
 }
 
 export function LevelSegments({ level, isDarkMode = false }) {
-  const t = getTheme(isDarkMode);
+  const { colors } = useTheme(isDarkMode);
   const reachedIdx = Math.max(0, LEVEL_STEPS.indexOf(level));
   const fillColor = getGradeBadgeStyle(level).bg;
 
   return (
     <View style={styles.segmentsRow}>
       {LEVEL_STEPS.map((step, idx) => (
-        <View
+        <Animated.View
           key={step}
           style={[
             styles.segment,
             {
-              backgroundColor: idx <= reachedIdx ? fillColor : t.border,
+              backgroundColor: idx <= reachedIdx ? fillColor : colors.border,
             },
           ]}
         />
@@ -55,7 +56,7 @@ export function NutrientColumns({
   fatLevel,
   isDarkMode = false,
 }) {
-  const t = getTheme(isDarkMode);
+  const { colors } = useTheme(isDarkMode);
   const cols = [
     {
       label: 'Gula',
@@ -78,20 +79,20 @@ export function NutrientColumns({
     <View style={styles.colsRow}>
       {cols.map(col => {
         const isWarn = col.level === 'C' || col.level === 'D';
-        const valColor = isWarn ? t.gradeText[col.level] : t.text;
+        const valColor = isWarn ? colors.gradeText[col.level] : colors.text;
         return (
           <View key={col.label} style={styles.col}>
-            <Text style={[TYPE.small, { color: t.muted }]} numberOfLines={1}>
+            <Animated.Text style={[TYPE.small, { color: colors.muted }]} numberOfLines={1}>
               {col.label}
-            </Text>
-            <Text
+            </Animated.Text>
+            <Animated.Text
               style={[TYPE.subSemi, { color: valColor, marginTop: 1 }]}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.85}
             >
               {col.value}
-            </Text>
+            </Animated.Text>
             <LevelSegments level={col.level} isDarkMode={isDarkMode} />
           </View>
         );

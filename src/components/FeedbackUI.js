@@ -6,8 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   Pressable,
+  Animated,
 } from 'react-native';
-import { getTheme, TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
+import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 
 export function ConfirmDialog({
   visible,
@@ -20,45 +22,56 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
-  const t = getTheme(isDarkMode);
+  const { colors } = useTheme(isDarkMode);
   if (!visible) return null;
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel}>
-      <Pressable style={[styles.overlay, { backgroundColor: t.overlay }]} onPress={onCancel}>
-        <Pressable
-          style={[styles.dialog, { backgroundColor: t.surface, borderColor: t.border }]}
-          onPress={e => e.stopPropagation()}
-        >
-          <Text style={[TYPE.h2, { color: t.text, marginBottom: SPACE.sm }]}>{title}</Text>
-          {message ? (
-            <Text style={[TYPE.sub, { color: t.muted, marginBottom: SPACE.xl }]}>{message}</Text>
-          ) : null}
-          <View style={styles.actions}>
-            {cancelLabel ? (
-              <TouchableOpacity
-                style={[styles.btn, styles.secondaryBtn, { borderColor: t.border }]}
-                onPress={onCancel}
-                accessibilityRole="button"
-                accessibilityLabel={cancelLabel}
-              >
-                <Text style={[TYPE.subMedium, { color: t.text }]}>{cancelLabel}</Text>
-              </TouchableOpacity>
+      <Pressable style={styles.overlayWrap} onPress={onCancel}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
+        <Pressable onPress={e => e.stopPropagation()} style={styles.dialogWrap}>
+          <Animated.View
+            style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Animated.Text style={[TYPE.h2, { color: colors.text, marginBottom: SPACE.sm }]}>
+              {title}
+            </Animated.Text>
+            {message ? (
+              <Animated.Text style={[TYPE.sub, { color: colors.muted, marginBottom: SPACE.xl }]}>
+                {message}
+              </Animated.Text>
             ) : null}
-            <TouchableOpacity
-              style={[
-                styles.btn,
-                { backgroundColor: destructive ? t.danger : t.brand },
-              ]}
-              onPress={onConfirm}
-              accessibilityRole="button"
-              accessibilityLabel={confirmLabel}
-            >
-              <Text style={[TYPE.subMedium, { color: destructive ? '#FFFFFF' : t.onBrand }]}>
-                {confirmLabel}
-              </Text>
-            </TouchableOpacity>
-          </View>
+            <View style={styles.actions}>
+              {cancelLabel ? (
+                <TouchableOpacity
+                  onPress={onCancel}
+                  accessibilityRole="button"
+                  accessibilityLabel={cancelLabel}
+                >
+                  <Animated.View style={[styles.btn, styles.secondaryBtn, { borderColor: colors.border }]}>
+                    <Animated.Text style={[TYPE.subMedium, { color: colors.text }]}>
+                      {cancelLabel}
+                    </Animated.Text>
+                  </Animated.View>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                onPress={onConfirm}
+                accessibilityRole="button"
+                accessibilityLabel={confirmLabel}
+              >
+                <Animated.View
+                  style={[styles.btn, { backgroundColor: destructive ? colors.danger : colors.brand }]}
+                >
+                  <Animated.Text
+                    style={[TYPE.subMedium, { color: destructive ? '#FFFFFF' : colors.onBrand }]}
+                  >
+                    {confirmLabel}
+                  </Animated.Text>
+                </Animated.View>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
         </Pressable>
       </Pressable>
     </Modal>
@@ -72,7 +85,8 @@ export function ToastBar({
   onAction,
   isDarkMode = false,
 }) {
-  const t = getTheme(isDarkMode);
+  const { staticColors } = useTheme(isDarkMode);
+  const t = staticColors;
   if (!visible || !message) return null;
 
   return (
@@ -103,15 +117,18 @@ export function ToastBar({
 }
 
 const styles = StyleSheet.create({
-  overlay: {
+  overlayWrap: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACE.screen,
   },
-  dialog: {
+  dialogWrap: {
     width: '100%',
     maxWidth: 380,
+  },
+  dialog: {
+    width: '100%',
     borderRadius: RADIUS.modalTop,
     borderWidth: HAIRLINE,
     padding: SPACE.screen,
