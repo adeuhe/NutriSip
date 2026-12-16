@@ -547,7 +547,7 @@ export default function ScannerScreen({
     };
 
     await storageService.addScanItem(historyItem);
-    setShowResultModal(false);
+    resetScannerState();
     if (onScanSaved) onScanSaved();
   };
 
