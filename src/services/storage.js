@@ -263,7 +263,16 @@ export const storageService = {
       if (!Array.isArray(parsed)) {
         return [];
       }
-      return sanitizeHistoryArray(parsed);
+      const sanitized = sanitizeHistoryArray(parsed);
+      const isLegacySeedOnly =
+        sanitized.length > 0 &&
+        sanitized.length <= 3 &&
+        sanitized.every(item => item.id === 'sample-1' || item.id === 'sample-2' || item.id === 'sample-3');
+      if (isLegacySeedOnly) {
+        await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
+        return INITIAL_BEVERAGE_HISTORY;
+      }
+      return sanitized;
     } catch (e) {
       logDevError('Error fetching scan history:', e);
       return [];
