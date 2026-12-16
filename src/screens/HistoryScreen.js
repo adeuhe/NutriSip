@@ -387,12 +387,42 @@ export default function HistoryScreen({
                         {selectedItem.packageSize ? ` · Volume kemasan: ${selectedItem.packageSize} ml` : ''}
                       </Animated.Text>
                     ) : null}
-                    {typeof selectedItem.totalPackageSugar === 'number' ? (
-                      <Animated.Text style={[TYPE.subMedium, { color: t.text, marginTop: SPACE.xs }]}>
-                        Total gula kemasan: {formatDecimalId(selectedItem.totalPackageSugar, 1)} g
-                        {selectedItem.packageSizeAssumed ? ' (asumsi 1 sajian)' : ''}
-                      </Animated.Text>
-                    ) : null}
+                    {(() => {
+                      const pkgMl = Number(selectedItem.packageSize) || Number(selectedItem.servingSize) || 0;
+                      if (pkgMl <= 0) return null;
+                      const pkgSugar =
+                        typeof selectedItem.totalPackageSugar === 'number'
+                          ? selectedItem.totalPackageSugar
+                          : ((Number(selectedItem.sugar) || 0) * pkgMl) / 100;
+                      const pkgSodium = ((Number(selectedItem.sodium) || 0) * pkgMl) / 100;
+                      const pkgFat = ((Number(selectedItem.fat) || 0) * pkgMl) / 100;
+                      return (
+                        <Animated.View
+                          style={{
+                            marginTop: SPACE.sm,
+                            paddingTop: SPACE.sm,
+                            borderTopWidth: HAIRLINE,
+                            borderTopColor: t.border,
+                          }}
+                        >
+                          <Animated.Text style={[TYPE.captionMedium, { color: t.muted, marginBottom: SPACE.xs }]}>
+                            Total per kemasan ({pkgMl} ml)
+                            {selectedItem.packageSizeAssumed ? ' · asumsi 1 sajian' : ''}
+                          </Animated.Text>
+                          <View style={{ flexDirection: 'row', gap: SPACE.sm }}>
+                            <Animated.Text style={[TYPE.subMedium, { color: t.text, flex: 1 }]}>
+                              Gula {formatDecimalId(pkgSugar, 1)} g
+                            </Animated.Text>
+                            <Animated.Text style={[TYPE.subMedium, { color: t.text, flex: 1 }]}>
+                              Natrium {formatDecimalId(pkgSodium, 0)} mg
+                            </Animated.Text>
+                            <Animated.Text style={[TYPE.subMedium, { color: t.text, flex: 1 }]}>
+                              Lemak {formatDecimalId(pkgFat, 1)} g
+                            </Animated.Text>
+                          </View>
+                        </Animated.View>
+                      );
+                    })()}
                   </Animated.View>
                 </ScrollView>
               ) : null}
