@@ -8,6 +8,19 @@ const RATE_WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 5;
 const ipHits = new Map();
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function jsonResponse(payload, status) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
 function isRateLimited(ip) {
   const now = Date.now();
   const entry = ipHits.get(ip) || [];
@@ -22,20 +35,23 @@ function isRateLimited(ip) {
 }
 
 Deno.serve(async req => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405 });
+    return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
   const clientIp = req.headers.get('x-forwarded-for') || 'unknown';
   if (isRateLimited(clientIp)) {
-    return new Response(JSON.stringify({ error: 'Terlalu banyak kiriman, coba lagi sebentar.' }), { status: 429 });
+    return jsonResponse({ error: 'Terlalu banyak kiriman, coba lagi sebentar.' }, 429);
   }
 
   let body;
   try {
     body = await req.json();
   } catch {
-    return new Response(JSON.stringify({ error: 'JSON tidak valid' }), { status: 400 });
+    return jsonResponse({ error: 'JSON tidak valid' }, 400);
   }
 
   const productName = String(body?.product_name || '').trim();
@@ -47,25 +63,25 @@ Deno.serve(async req => {
   const fat = Number(body?.fat_per_serving);
 
   if (productName.length < 2 || productName.length > 120) {
-    return new Response(JSON.stringify({ error: 'Nama produk harus 2–120 karakter' }), { status: 400 });
+    return jsonResponse({ error: 'Nama produk harus 2–120 karakter' }, 400);
   }
   if (!Number.isFinite(servingSize) || servingSize <= 0 || servingSize > 5000) {
-    return new Response(JSON.stringify({ error: 'serving_size_ml tidak valid' }), { status: 400 });
+    return jsonResponse({ error: 'serving_size_ml tidak valid' }, 400);
   }
   if (
     servingsPerContainer !== null &&
     (!Number.isFinite(servingsPerContainer) || servingsPerContainer <= 0 || servingsPerContainer > 1000)
   ) {
-    return new Response(JSON.stringify({ error: 'servings_per_container tidak valid' }), { status: 400 });
+    return jsonResponse({ error: 'servings_per_container tidak valid' }, 400);
   }
   if (!Number.isFinite(sugar) || sugar < 0 || sugar > 500) {
-    return new Response(JSON.stringify({ error: 'sugar_per_serving tidak valid' }), { status: 400 });
+    return jsonResponse({ error: 'sugar_per_serving tidak valid' }, 400);
   }
   if (!Number.isFinite(sodium) || sodium < 0 || sodium > 20000) {
-    return new Response(JSON.stringify({ error: 'sodium_per_serving tidak valid' }), { status: 400 });
+    return jsonResponse({ error: 'sodium_per_serving tidak valid' }, 400);
   }
   if (!Number.isFinite(fat) || fat < 0 || fat > 500) {
-    return new Response(JSON.stringify({ error: 'fat_per_serving tidak valid' }), { status: 400 });
+    return jsonResponse({ error: 'fat_per_serving tidak valid' }, 400);
   }
 
   const supabase = createClient(
@@ -84,11 +100,8 @@ Deno.serve(async req => {
   });
 
   if (error) {
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    return jsonResponse({ error: error.message }, 500);
   }
 
-  return new Response(JSON.stringify({ ok: true }), {
-    status: 201,
-    headers: { 'Content-Type': 'application/json' },
-  });
+  return jsonResponse({ ok: true }, 201);
 });

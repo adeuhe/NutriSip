@@ -21,6 +21,7 @@ import WebCameraModal from '../components/WebCameraModal';
 import { ConfirmDialog } from '../components/FeedbackUI';
 import { calculateNutriGrade } from '../services/nutritionCalculator';
 import { storageService } from '../services/storage';
+import { submitAnonymousContribution } from '../services/configService';
 import { extractNutritionFromImage, saveOcrCorrection } from '../services/visionOcr';
 import { saveToCustomDataset, crossCheckWithDataset } from '../services/datasetMatcher';
 import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
@@ -514,6 +515,9 @@ export default function ScannerScreen({
       productName: verifiedData.productName,
       servingSize: verifiedData.servingSize,
       servingsPerContainer: verifiedData.servingsPerContainer ?? null,
+      rawSugarPerServing: verifiedData.sugar,
+      rawSodiumPerServing: verifiedData.sodium,
+      rawFatPerServing: verifiedData.fat,
       packageSize: calculated.packageSize,
       packageSizeAssumed: Boolean(verifiedData.packageSizeAssumed),
       verification: 'manual',
@@ -554,6 +558,24 @@ export default function ScannerScreen({
     };
 
     await storageService.addScanItem(historyItem);
+
+    // Kirim kontribusi anonim ke tabel submission_queue di Supabase (non-blocking)
+    const servingMl = Number(calculationResult.servingSize) || 100;
+    submitAnonymousContribution({
+      productName: calculationResult.productName,
+      servingSize: servingMl,
+      servingsPerContainer: calculationResult.servingsPerContainer ?? null,
+      sugar:
+        calculationResult.rawSugarPerServing ??
+        Number(((calculationResult.sugar * servingMl) / 100).toFixed(2)),
+      sodium:
+        calculationResult.rawSodiumPerServing ??
+        Number(((calculationResult.sodium * servingMl) / 100).toFixed(2)),
+      fat:
+        calculationResult.rawFatPerServing ??
+        Number(((calculationResult.fat * servingMl) / 100).toFixed(2)),
+    }).catch(() => {});
+
     resetScannerState();
     if (onScanSaved) onScanSaved();
   };
