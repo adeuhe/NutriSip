@@ -205,11 +205,14 @@ function sanitizeHistoryArray(list) {
   );
 }
 
+const getProfileKey = userId => (userId ? `${USER_PROFILE_KEY}_${userId}` : USER_PROFILE_KEY);
+const getHistoryKey = userId => (userId ? `${SCAN_HISTORY_KEY}_${userId}` : SCAN_HISTORY_KEY);
+
 export const storageService = {
   // --- Profile Methods ---
-  async getUserProfile() {
+  async getUserProfile(userId = null) {
     try {
-      const data = await AsyncStorage.getItem(USER_PROFILE_KEY);
+      const data = await AsyncStorage.getItem(getProfileKey(userId));
       if (!data) return null;
       const parsed = JSON.parse(data);
       return isValidProfileObject(parsed) ? normalizeProfileObject(parsed) : null;
@@ -219,12 +222,12 @@ export const storageService = {
     }
   },
 
-  async saveUserProfile(profile) {
+  async saveUserProfile(profile, userId = null) {
     try {
       if (!isValidProfileObject(profile)) return false;
       const normalized = normalizeProfileObject(profile);
       if (!normalized) return false;
-      await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(normalized));
+      await AsyncStorage.setItem(getProfileKey(userId), JSON.stringify(normalized));
       return true;
     } catch (e) {
       logDevError('Error saving user profile:', e);
@@ -232,9 +235,9 @@ export const storageService = {
     }
   },
 
-  async clearUserProfile() {
+  async clearUserProfile(userId = null) {
     try {
-      await AsyncStorage.removeItem(USER_PROFILE_KEY);
+      await AsyncStorage.removeItem(getProfileKey(userId));
       return true;
     } catch (e) {
       logDevError('Error clearing profile:', e);
@@ -283,11 +286,17 @@ export const storageService = {
   },
 
   // --- Scan History Methods ---
-  async getScanHistory() {
+  async getScanHistory(userId = null) {
     try {
-      const data = await AsyncStorage.getItem(SCAN_HISTORY_KEY);
+      const key = getHistoryKey(userId);
+      const data = await AsyncStorage.getItem(key);
       if (!data) {
-        await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
+        // Akun login baru dimulai kosong (0 asupan), tanpa data dummy
+        if (userId) {
+          await AsyncStorage.setItem(key, JSON.stringify([]));
+          return [];
+        }
+        await AsyncStorage.setItem(key, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
         return INITIAL_BEVERAGE_HISTORY;
       }
       const parsed = JSON.parse(data);
@@ -295,13 +304,15 @@ export const storageService = {
         return [];
       }
       const sanitized = sanitizeHistoryArray(parsed);
-      const isLegacySeedOnly =
-        sanitized.length > 0 &&
-        sanitized.length <= 3 &&
-        sanitized.every(item => item.id === 'sample-1' || item.id === 'sample-2' || item.id === 'sample-3');
-      if (isLegacySeedOnly) {
-        await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
-        return INITIAL_BEVERAGE_HISTORY;
+      if (!userId) {
+        const isLegacySeedOnly =
+          sanitized.length > 0 &&
+          sanitized.length <= 3 &&
+          sanitized.every(item => item.id === 'sample-1' || item.id === 'sample-2' || item.id === 'sample-3');
+        if (isLegacySeedOnly) {
+          await AsyncStorage.setItem(key, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
+          return INITIAL_BEVERAGE_HISTORY;
+        }
       }
       return sanitized;
     } catch (e) {
@@ -310,12 +321,23 @@ export const storageService = {
     }
   },
 
-  async addScanItem(item) {
+  async setScanHistory(items, userId = null) {
     try {
-      if (!item || typeof item !== 'object' || !item.id) return await this.getScanHistory();
-      const current = await this.getScanHistory();
-      const updated = [item, ...current];
-      await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(updated));
+      const sanitized = sanitizeHistoryArray(Array.isArray(items) ? items : []);
+      await AsyncStorage.setItem(getHistoryKey(userId), JSON.stringify(sanitized));
+      return sanitized;
+    } catch (e) {
+      logDevError('Error setting scan history:', e);
+      return [];
+    }
+  },
+
+  async addScanItem(item, userId = null) {
+    try {
+      if (!item || typeof item !== 'object' || !item.id) return await this.getScanHistory(userId);
+      const current = await this.getScanHistory(userId);
+      const updated = [item, ...current.filter(existing => existing.id !== item.id)];
+      await AsyncStorage.setItem(getHistoryKey(userId), JSON.stringify(updated));
       return updated;
     } catch (e) {
       logDevError('Error adding scan item:', e);
@@ -323,11 +345,11 @@ export const storageService = {
     }
   },
 
-  async deleteScanItem(id) {
+  async deleteScanItem(id, userId = null) {
     try {
-      const current = await this.getScanHistory();
+      const current = await this.getScanHistory(userId);
       const updated = current.filter(item => item.id !== id);
-      await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(updated));
+      await AsyncStorage.setItem(getHistoryKey(userId), JSON.stringify(updated));
       return updated;
     } catch (e) {
       logDevError('Error deleting scan item:', e);
@@ -335,9 +357,9 @@ export const storageService = {
     }
   },
 
-  async clearScanHistory() {
+  async clearScanHistory(userId = null) {
     try {
-      await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify([]));
+      await AsyncStorage.setItem(getHistoryKey(userId), JSON.stringify([]));
       return [];
     } catch (e) {
       logDevError('Error clearing scan history:', e);

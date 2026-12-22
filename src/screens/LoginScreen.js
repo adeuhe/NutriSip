@@ -52,6 +52,16 @@ export default function LoginScreen({ onAuthSuccess }) {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Format email tidak valid. Contoh: nama@gmail.com');
+      return;
+    }
+
+    if (mode === 'register' && fullName.trim().length < 2) {
+      setErrorMsg('Nama lengkap wajib diisi minimal 2 karakter.');
+      return;
+    }
+
     if (mode === 'register' && !pwRules.valid) {
       setPasswordError(true);
       setErrorMsg('Kata sandi belum memenuhi syarat: minimal 6 karakter, 1 huruf besar, dan 1 karakter khusus.');

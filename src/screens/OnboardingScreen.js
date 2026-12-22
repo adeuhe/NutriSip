@@ -27,9 +27,15 @@ import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
 const HEALTH_OPTIONS = HEALTH_FOCUS_OPTIONS;
 
-export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
+export default function OnboardingScreen({
+  isDarkMode = false,
+  userId = null,
+  initialEmail = '',
+  initialName = '',
+  onComplete,
+}) {
   const { colors: t, staticColors } = useTheme(isDarkMode);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName || '');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState(GENDER_OPTIONS[0]);
   const [selectedFocus, setSelectedFocus] = useState('umum');
@@ -74,6 +80,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
     setLoading(true);
     const profile = {
       name: name.trim(),
+      email: initialEmail || '',
       age: age.trim() ? parseInt(age.trim(), 10) : 21,
       gender,
       healthFocus: selectedFocus,
@@ -83,7 +90,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
       isConfigured: true,
     };
 
-    const success = await storageService.saveUserProfile(profile);
+    const success = await storageService.saveUserProfile(profile, userId);
     setLoading(false);
 
     if (success) {
@@ -98,6 +105,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
     setLoading(true);
     const profile = {
       name: name.trim() || 'Pengguna',
+      email: initialEmail || '',
       age: 21,
       gender: 'Laki-laki',
       healthFocus: 'umum',
@@ -106,7 +114,7 @@ export default function OnboardingScreen({ isDarkMode = false, onComplete }) {
       createdAt: new Date().toISOString(),
       isConfigured: true,
     };
-    const success = await storageService.saveUserProfile(profile);
+    const success = await storageService.saveUserProfile(profile, userId);
     setLoading(false);
     if (success) onComplete(profile);
   };

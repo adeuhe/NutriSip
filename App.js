@@ -14,6 +14,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from './src/services/storage';
 import { authService } from './src/services/authService';
+import { userSyncService } from './src/services/userSyncService';
+import { getLocalDateKey, getItemSugarGrams } from './src/services/dailyIntake';
 import { migrateCustomDataset } from './src/services/datasetMatcher';
 import { DEFAULT_NUTRI_CONFIG } from './src/services/nutritionCalculator';
 import { getCachedConfig, syncRemoteConfig } from './src/services/configService';
@@ -40,35 +42,71 @@ export default function App() {
   const [initialThemePref, setInitialThemePref] = useState('light');
   const [activeConfig, setActiveConfig] = useState(DEFAULT_NUTRI_CONFIG);
 
-  const loadAppData = async () => {
+  const loadAppData = async (sessionOverride = authSession) => {
+    const uid = sessionOverride?.user?.id || null;
     const [profile, history] = await Promise.all([
-      storageService.getUserProfile(),
-      storageService.getScanHistory(),
+      storageService.getUserProfile(uid),
+      storageService.getScanHistory(uid),
     ]);
-    setUserProfile(profile);
+    const mergedProfile =
+      profile && sessionOverride?.user?.email && !profile.email
+        ? { ...profile, email: sessionOverride.user.email }
+        : profile;
+    setUserProfile(mergedProfile);
     setScanHistory(history);
     setLoading(false);
+    return { profile: mergedProfile, history };
+  };
+
+  const syncAccountFromSupabase = async session => {
+    if (!session?.user?.id) return;
+    const uid = session.user.id;
+    const [remoteProfile, remoteHistory] = await Promise.all([
+      userSyncService.fetchUserProfile(session),
+      userSyncService.fetchUserScanHistory(session),
+    ]);
+    if (remoteProfile) {
+      const withEmail = {
+        ...remoteProfile,
+        email: remoteProfile.email || session.user.email || '',
+      };
+      await storageService.saveUserProfile(withEmail, uid);
+      setUserProfile(withEmail);
+    }
+    if (Array.isArray(remoteHistory)) {
+      await storageService.setScanHistory(remoteHistory, uid);
+      setScanHistory(remoteHistory);
+    }
   };
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      authService.getSession(),
-      storageService.getUserProfile(),
-      storageService.getScanHistory(),
-      storageService.getDarkMode(),
-      storageService.getThemePreference(),
-      getCachedConfig(),
-      migrateCustomDataset(),
-    ]).then(([session, profile, history, darkPref, themePref, cachedCfg]) => {
+    authService.getSession().then(async session => {
+      const uid = session?.user?.id || null;
+      const [profile, history, darkPref, themePref, cachedCfg] = await Promise.all([
+        storageService.getUserProfile(uid),
+        storageService.getScanHistory(uid),
+        storageService.getDarkMode(),
+        storageService.getThemePreference(),
+        getCachedConfig(),
+        migrateCustomDataset(),
+      ]);
       if (!active) return;
+      const mergedProfile =
+        profile && session?.user?.email && !profile.email
+          ? { ...profile, email: session.user.email }
+          : profile;
       setAuthSession(session);
-      setUserProfile(profile);
+      setUserProfile(mergedProfile);
       setScanHistory(history);
       setInitialDarkMode(Boolean(darkPref));
       setInitialThemePref(themePref || (darkPref ? 'dark' : 'light'));
       setActiveConfig(cachedCfg || DEFAULT_NUTRI_CONFIG);
       setLoading(false);
+
+      if (session) {
+        syncAccountFromSupabase(session).catch(() => {});
+      }
 
       syncRemoteConfig()
         .then(res => {
@@ -121,6 +159,7 @@ export default function App() {
         setScanHistory={setScanHistory}
         activeConfig={activeConfig}
         loadAppData={loadAppData}
+        syncAccountFromSupabase={syncAccountFromSupabase}
       />
     </ThemeProvider>
   );
@@ -135,8 +174,10 @@ function AppShell({
   setScanHistory,
   activeConfig,
   loadAppData,
+  syncAccountFromSupabase,
 }) {
   const authConfigured = authService.isAuthConfigured();
+  const userId = authSession?.user?.id || null;
   const { isDarkMode, colors, staticColors, statusBarStyle, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState('scan');
   const [profileDirty, setProfileDirty] = useState(false);
@@ -181,7 +222,14 @@ function AppShell({
   }, [activeTab, profileDirty]);
 
   const handleOnboardingComplete = newProfile => {
-    setUserProfile(newProfile);
+    const profileWithEmail = {
+      ...newProfile,
+      email: newProfile.email || authSession?.user?.email || '',
+    };
+    setUserProfile(profileWithEmail);
+    if (authSession) {
+      userSyncService.upsertUserProfile(authSession, profileWithEmail).catch(() => {});
+    }
     setActiveTab('scan');
     showToast('Profil tersimpan');
   };
@@ -191,11 +239,17 @@ function AppShell({
   };
 
   const handleDeleteHistoryItem = async item => {
-    const updated = await storageService.deleteScanItem(item.id);
+    const updated = await storageService.deleteScanItem(item.id, userId);
     setScanHistory(updated);
+    if (authSession) {
+      userSyncService.deleteUserScan(authSession, item.id).catch(() => {});
+    }
     showToast('Dihapus', 'Urungkan', async () => {
-      const restored = await storageService.addScanItem(item);
+      const restored = await storageService.addScanItem(item, userId);
       setScanHistory(restored);
+      if (authSession) {
+        userSyncService.insertUserScan(authSession, item).catch(() => {});
+      }
       setToast({ visible: false, message: '', actionLabel: null, onAction: null });
     });
   };
@@ -220,8 +274,10 @@ function AppShell({
       <>
         <StatusBar barStyle={statusBarStyle} backgroundColor={staticColors.bg} />
         <LoginScreen
-          onAuthSuccess={session => {
+          onAuthSuccess={async session => {
             setAuthSession(session);
+            await loadAppData(session);
+            await syncAccountFromSupabase(session);
             showToast('Berhasil masuk');
           }}
         />
@@ -233,7 +289,13 @@ function AppShell({
     return wrapShell(
       <>
         <StatusBar barStyle={statusBarStyle} backgroundColor={staticColors.bg} />
-        <OnboardingScreen isDarkMode={isDarkMode} onComplete={handleOnboardingComplete} />
+        <OnboardingScreen
+          isDarkMode={isDarkMode}
+          userId={userId}
+          initialEmail={authSession?.user?.email || ''}
+          initialName={authSession?.user?.fullName || ''}
+          onComplete={handleOnboardingComplete}
+        />
       </>
     );
   }
@@ -255,6 +317,7 @@ function AppShell({
             history={scanHistory}
             dailyLimit={userProfile?.dailySugarLimit}
             isDarkMode={isDarkMode}
+            userId={userId}
             onHistoryUpdated={handleHistoryUpdated}
             onDeleteItemWithUndo={handleDeleteHistoryItem}
             onNavigateToScan={() => setActiveTab('scan')}
@@ -267,10 +330,24 @@ function AppShell({
             userProfile={userProfile}
             activeConfig={activeConfig}
             isDarkMode={isDarkMode}
+            userId={userId}
+            authSession={authSession}
             onNavigateToHome={() => setActiveTab('home')}
-            onScanSaved={() => {
-              loadAppData();
-              showToast('Tersimpan ke riwayat');
+            onScanSaved={async () => {
+              const { history } = await loadAppData(authSession);
+              const todayKey = getLocalDateKey(new Date());
+              const todaySugar = (history || [])
+                .filter(i => getLocalDateKey(i.timestamp) === todayKey)
+                .reduce((acc, i) => acc + getItemSugarGrams(i), 0);
+              const limit = Number(userProfile?.dailySugarLimit) || 50;
+              const ratio = limit > 0 ? todaySugar / limit : 0;
+              if (ratio >= 1) {
+                showToast(`Peringatan: Asupan gula hari ini (${todaySugar.toFixed(1)} g) melebihi batas ${limit} g!`);
+              } else if (ratio >= 0.8) {
+                showToast(`Perhatian: Asupan gula hari ini (${todaySugar.toFixed(1)} g) hampir mencapai batas ${limit} g!`);
+              } else {
+                showToast('Tersimpan ke riwayat');
+              }
             }}
           />
         );
@@ -280,12 +357,16 @@ function AppShell({
             userProfile={userProfile}
             scanHistory={scanHistory}
             isDarkMode={isDarkMode}
+            userId={userId}
+            authSession={authSession}
             authUserEmail={authSession?.user?.email || null}
             onSignOut={
               authConfigured
                 ? async () => {
                     await authService.signOut();
                     setAuthSession(null);
+                    setUserProfile(null);
+                    setScanHistory([]);
                     setProfileDirty(false);
                     showToast('Berhasil keluar akun');
                   }
@@ -293,6 +374,9 @@ function AppShell({
             }
             onProfileUpdated={updated => {
               setUserProfile(updated);
+              if (authSession) {
+                userSyncService.upsertUserProfile(authSession, updated).catch(() => {});
+              }
             }}
             onResetProfile={() => {
               setProfileDirty(false);
@@ -309,9 +393,11 @@ function AppShell({
             userProfile={userProfile}
             activeConfig={activeConfig}
             isDarkMode={isDarkMode}
+            userId={userId}
+            authSession={authSession}
             onNavigateToHome={() => setActiveTab('home')}
-            onScanSaved={() => {
-              loadAppData();
+            onScanSaved={async () => {
+              await loadAppData(authSession);
               showToast('Tersimpan ke riwayat');
             }}
           />
@@ -387,6 +473,33 @@ function AppShell({
               ]}
             >
               Beranda
+            </ThemedText>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => navigateToTab('history')}
+            activeOpacity={0.7}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'history' }}
+            accessibilityLabel="Riwayat"
+          >
+            <Ionicons
+              name={activeTab === 'history' ? 'time' : 'time-outline'}
+              size={22}
+              color={activeTab === 'history' ? staticColors.brand : staticColors.muted}
+            />
+            <ThemedText
+              color={activeTab === 'history' ? 'brand' : 'muted'}
+              style={[
+                TYPE.small,
+                {
+                  fontWeight: activeTab === 'history' ? '600' : '400',
+                  marginTop: 2,
+                },
+              ]}
+            >
+              Riwayat
             </ThemedText>
           </TouchableOpacity>
 

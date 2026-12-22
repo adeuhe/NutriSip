@@ -60,6 +60,8 @@ export default function ProfileScreen({
   userProfile,
   scanHistory = [],
   isDarkMode = false,
+  userId = null,
+  authSession = null,
   authUserEmail = null,
   onSignOut = null,
   onProfileUpdated,
@@ -276,7 +278,7 @@ export default function ProfileScreen({
     savingRef.current = true;
     setIsSaving(true);
     try {
-      const ok = await storageService.saveUserProfile(candidate);
+      const ok = await storageService.saveUserProfile(candidate, userId);
       if (!isMountedRef.current) return;
       if (!ok) {
         setSaveErrorMsg('Gagal menyimpan ke perangkat. Perubahan Anda tetap ada di form.');
@@ -315,7 +317,7 @@ export default function ProfileScreen({
     savingRef.current = true;
     setIsSaving(true);
     try {
-      const ok = await storageService.saveUserProfile(candidate);
+      const ok = await storageService.saveUserProfile(candidate, userId);
       if (!isMountedRef.current) return;
       if (!ok) {
         setSaveErrorMsg('Gagal menyimpan target. Perubahan Anda tetap ada di form.');
@@ -385,7 +387,7 @@ export default function ProfileScreen({
 
   const handleConfirmReset = async () => {
     setConfirmReset(false);
-    await storageService.clearUserProfile();
+    await storageService.clearUserProfile(userId);
     onResetProfile?.();
   };
 
@@ -812,7 +814,7 @@ export default function ProfileScreen({
                 <Animated.View style={[styles.infoRow, { borderBottomColor: t.border }]}>
                   <Animated.Text style={[TYPE.sub, { color: t.muted }]}>Email</Animated.Text>
                   <Animated.Text style={[TYPE.subMedium, { color: t.text }]} numberOfLines={1}>
-                    {safeProfile.email || 'Belum diisi'}
+                    {safeProfile.email || authUserEmail || 'Belum diisi'}
                   </Animated.Text>
                 </Animated.View>
                 <Animated.View style={[styles.infoRow, { borderBottomWidth: bmiPreview ? HAIRLINE : 0, borderBottomColor: t.border }]}>

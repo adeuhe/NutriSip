@@ -119,6 +119,29 @@ export default function HomeScreen({
               : `${Math.round(rawPct)}% dari target harian Anda (anjuran Kemenkes maksimal ${dailyLimit} g/hari).`}
           </Animated.Text>
 
+          {rawPct >= 80 ? (
+            <View
+              style={[
+                styles.sugarAlertBox,
+                {
+                  backgroundColor: rawPct >= 100 ? '#fef2f2' : '#fefce8',
+                  borderColor: rawPct >= 100 ? '#fecaca' : '#fde047',
+                },
+              ]}
+            >
+              <Animated.Text
+                style={[
+                  TYPE.captionMedium,
+                  { color: rawPct >= 100 ? '#b91c1c' : '#854d0e' },
+                ]}
+              >
+                {rawPct >= 100
+                  ? `Batas gula harian terlampaui! (${formatDecimalId(todaySugar, 1)} g / ${dailyLimit} g)`
+                  : `Hampir mencapai batas gula harian (${Math.round(rawPct)}% dari ${dailyLimit} g)`}
+              </Animated.Text>
+            </View>
+          ) : null}
+
           {/* Mini-tren 7 hari terakhir */}
           <Animated.View style={[styles.trendWrap, { borderTopColor: t.border }]}>
             <Animated.Text style={[TYPE.small, { color: t.muted, marginBottom: SPACE.sm }]}>
@@ -330,5 +353,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
+  },
+  sugarAlertBox: {
+    marginTop: SPACE.sm,
+    borderWidth: HAIRLINE,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
   },
 });

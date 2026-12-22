@@ -22,6 +22,7 @@ import { ConfirmDialog } from '../components/FeedbackUI';
 import { calculateNutriGrade } from '../services/nutritionCalculator';
 import { storageService } from '../services/storage';
 import { submitAnonymousContribution } from '../services/configService';
+import { userSyncService } from '../services/userSyncService';
 import { extractNutritionFromImage, saveOcrCorrection } from '../services/visionOcr';
 import { saveToCustomDataset, crossCheckWithDataset } from '../services/datasetMatcher';
 import { SEED_BEVERAGE_DATASET } from '../data/beverageDataset';
@@ -62,6 +63,8 @@ export default function ScannerScreen({
   userProfile,
   activeConfig = null,
   isDarkMode = false,
+  userId = null,
+  authSession = null,
   onScanSaved,
   onNavigateToHome,
 }) {
@@ -557,7 +560,12 @@ export default function ScannerScreen({
       verification: calculationResult.verification || 'manual',
     };
 
-    await storageService.addScanItem(historyItem);
+    await storageService.addScanItem(historyItem, userId);
+
+    // Simpan riwayat scan ke akun pengguna di Supabase (RLS per user_id)
+    if (authSession) {
+      userSyncService.insertUserScan(authSession, historyItem).catch(() => {});
+    }
 
     // Kirim kontribusi anonim ke tabel submission_queue di Supabase (non-blocking)
     const servingMl = Number(calculationResult.servingSize) || 100;

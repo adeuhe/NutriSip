@@ -31,6 +31,7 @@ export default function HistoryScreen({
   history,
   dailyLimit = 50,
   isDarkMode = false,
+  userId = null,
   onHistoryUpdated,
   onDeleteItemWithUndo,
   onNavigateToScan,
@@ -81,7 +82,7 @@ export default function HistoryScreen({
 
   const handleConfirmClearAll = async () => {
     setConfirmClearAll(false);
-    const updated = await storageService.clearScanHistory();
+    const updated = await storageService.clearScanHistory(userId);
     onHistoryUpdated(updated);
     if (onShowToast) onShowToast('Semua riwayat dihapus');
   };
