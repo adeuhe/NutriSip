@@ -167,7 +167,7 @@ export default function ScannerScreen({
     if (!isMountedRef.current || cancelAnalysisRef.current || dialog.visible) return;
     const message = apiKeyMissing
       ? 'Kunci OCR belum diatur sehingga foto tidak dapat dibaca otomatis. Apakah kamu mau menulis manual?\n\nKunci OCR dapat diatur di tab Profil.'
-      : `Tabel nilai gizi pada foto ini tidak terbaca. Apakah kamu mau menulis manual?${detail ? `\n\nDetail: ${detail}` : ''}`;
+      : `Tabel nilai gizi pada foto ini tidak terbaca — gambar tidak menunjukkan Informasi Nilai Gizi minuman kemasan. Silakan masukkan foto tabel nilai gizi dengan benar atau pilih tulis manual.${detail ? `\n\nDetail: ${detail}` : ''}`;
 
     openInfoDialog(
       'Aplikasi tidak dapat membaca',
