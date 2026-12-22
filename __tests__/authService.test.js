@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { authService } from '../src/services/authService';
+import { authService, validateStrongPassword } from '../src/services/authService';
 import LoginScreen from '../src/screens/LoginScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 
@@ -22,6 +22,24 @@ describe('authService & LoginScreen', () => {
     jest.restoreAllMocks();
   });
 
+  test('validateStrongPassword mewajibkan huruf besar dan karakter khusus', () => {
+    expect(validateStrongPassword('abcdef').valid).toBe(false);
+    expect(validateStrongPassword('Abcdef').valid).toBe(false);
+    expect(validateStrongPassword('Ab1!').valid).toBe(false);
+    expect(validateStrongPassword('Abcdef!1').valid).toBe(true);
+  });
+
+  test('signUp menolak kata sandi tanpa huruf besar atau karakter khusus', async () => {
+    const res = await authService.signUp({
+      email: 'user@nutrisip.id',
+      password: 'password123',
+      fullName: 'Ahmad',
+    });
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('huruf besar');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   test('signIn menyimpan session dan mengembalikan user saat kredensial valid', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: true,
@@ -32,7 +50,7 @@ describe('authService & LoginScreen', () => {
       }),
     });
 
-    const res = await authService.signIn({ email: 'user@nutrisip.id', password: 'password123' });
+    const res = await authService.signIn({ email: 'user@nutrisip.id', password: 'Password!1' });
     expect(res.ok).toBe(true);
     expect(res.session.user.email).toBe('user@nutrisip.id');
 
@@ -85,7 +103,7 @@ describe('authService & LoginScreen', () => {
     expect(screen.getByText('Daftar Akun')).toBeTruthy();
 
     await fireEvent.changeText(screen.getByPlaceholderText('nama@email.com'), 'test@nutrisip.id');
-    await fireEvent.changeText(screen.getByPlaceholderText('Minimal 6 karakter'), 'secret123');
+    await fireEvent.changeText(screen.getByPlaceholderText('Masukkan kata sandi Anda'), 'Secret!123');
     await fireEvent.press(screen.getByText('Masuk ke NutriSip'));
 
     await waitFor(() => {
@@ -93,4 +111,3 @@ describe('authService & LoginScreen', () => {
     });
   });
 });
-

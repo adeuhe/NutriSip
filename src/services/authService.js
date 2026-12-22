@@ -43,6 +43,20 @@ function mapAuthError(rawMessage) {
   return rawMessage || 'Terjadi kesalahan autentikasi. Coba lagi.';
 }
 
+export function validateStrongPassword(password) {
+  const val = String(password || '');
+  const hasMinLength = val.length >= 6;
+  const hasUppercase = /[A-Z]/.test(val);
+  const hasSpecialChar = /[^A-Za-z0-9\s]/.test(val);
+  const valid = hasMinLength && hasUppercase && hasSpecialChar;
+  return {
+    valid,
+    hasMinLength,
+    hasUppercase,
+    hasSpecialChar,
+  };
+}
+
 export const authService = {
   isAuthConfigured() {
     return getSupabaseEnv().configured;
@@ -120,8 +134,12 @@ export const authService = {
     if (!cleanEmail || !password) {
       return { ok: false, error: 'Email dan kata sandi wajib diisi.' };
     }
-    if (password.length < 6) {
-      return { ok: false, error: 'Kata sandi minimal 6 karakter.' };
+    const pwCheck = validateStrongPassword(password);
+    if (!pwCheck.valid) {
+      return {
+        ok: false,
+        error: 'Kata sandi wajib minimal 6 karakter, mengandung huruf besar (A-Z), dan karakter khusus (misal !@#).',
+      };
     }
 
     try {
