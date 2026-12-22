@@ -60,6 +60,8 @@ export default function ProfileScreen({
   userProfile,
   scanHistory = [],
   isDarkMode = false,
+  authUserEmail = null,
+  onSignOut = null,
   onProfileUpdated,
   onResetProfile,
   onNavigateToScan,
@@ -1218,6 +1220,20 @@ export default function ProfileScreen({
                 </Animated.Text>
               </Animated.View>
             </TouchableOpacity>
+
+            {onSignOut ? (
+              <TouchableOpacity
+                onPress={onSignOut}
+                accessibilityRole="button"
+                accessibilityLabel="Keluar akun"
+              >
+                <Animated.View style={[styles.outlineBtnFull, { borderColor: '#fecaca', backgroundColor: '#fef2f2', marginBottom: SPACE.sm }]}>
+                  <Animated.Text style={[TYPE.subMedium, { color: '#dc2626' }]}>
+                    {authUserEmail ? `Keluar Akun (${authUserEmail})` : 'Keluar Akun'}
+                  </Animated.Text>
+                </Animated.View>
+              </TouchableOpacity>
+            ) : null}
 
             <TouchableOpacity
               onPress={() => setConfirmDeleteAll(true)}

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { storageService } from './src/services/storage';
+import { authService } from './src/services/authService';
 import { migrateCustomDataset } from './src/services/datasetMatcher';
 import { DEFAULT_NUTRI_CONFIG } from './src/services/nutritionCalculator';
 import { getCachedConfig, syncRemoteConfig } from './src/services/configService';
@@ -22,6 +23,7 @@ import { ThemedView, ThemedText } from './src/components/ThemedViews';
 import { ToastBar, ConfirmDialog } from './src/components/FeedbackUI';
 
 // Screens & Components
+import LoginScreen from './src/screens/LoginScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import Header from './src/components/Header';
 import HomeScreen from './src/screens/HomeScreen';
@@ -31,6 +33,7 @@ import ProfileScreen from './src/screens/ProfileScreen';
 
 export default function App() {
   const [loading, setLoading] = useState(true);
+  const [authSession, setAuthSession] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [scanHistory, setScanHistory] = useState([]);
   const [initialDarkMode, setInitialDarkMode] = useState(false);
@@ -50,14 +53,16 @@ export default function App() {
   useEffect(() => {
     let active = true;
     Promise.all([
+      authService.getSession(),
       storageService.getUserProfile(),
       storageService.getScanHistory(),
       storageService.getDarkMode(),
       storageService.getThemePreference(),
       getCachedConfig(),
       migrateCustomDataset(),
-    ]).then(([profile, history, darkPref, themePref, cachedCfg]) => {
+    ]).then(([session, profile, history, darkPref, themePref, cachedCfg]) => {
       if (!active) return;
+      setAuthSession(session);
       setUserProfile(profile);
       setScanHistory(history);
       setInitialDarkMode(Boolean(darkPref));
@@ -108,6 +113,8 @@ export default function App() {
       }}
     >
       <AppShell
+        authSession={authSession}
+        setAuthSession={setAuthSession}
         userProfile={userProfile}
         setUserProfile={setUserProfile}
         scanHistory={scanHistory}
@@ -120,6 +127,8 @@ export default function App() {
 }
 
 function AppShell({
+  authSession,
+  setAuthSession,
   userProfile,
   setUserProfile,
   scanHistory,
@@ -127,6 +136,7 @@ function AppShell({
   activeConfig,
   loadAppData,
 }) {
+  const authConfigured = authService.isAuthConfigured();
   const { isDarkMode, colors, staticColors, statusBarStyle, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState('scan');
   const [profileDirty, setProfileDirty] = useState(false);
@@ -205,6 +215,20 @@ function AppShell({
     );
   };
 
+  if (authConfigured && !authSession) {
+    return wrapShell(
+      <>
+        <StatusBar barStyle={statusBarStyle} backgroundColor={staticColors.bg} />
+        <LoginScreen
+          onAuthSuccess={session => {
+            setAuthSession(session);
+            showToast('Berhasil masuk');
+          }}
+        />
+      </>
+    );
+  }
+
   if (!userProfile || !userProfile.isConfigured) {
     return wrapShell(
       <>
@@ -256,6 +280,17 @@ function AppShell({
             userProfile={userProfile}
             scanHistory={scanHistory}
             isDarkMode={isDarkMode}
+            authUserEmail={authSession?.user?.email || null}
+            onSignOut={
+              authConfigured
+                ? async () => {
+                    await authService.signOut();
+                    setAuthSession(null);
+                    setProfileDirty(false);
+                    showToast('Berhasil keluar akun');
+                  }
+                : null
+            }
             onProfileUpdated={updated => {
               setUserProfile(updated);
             }}
