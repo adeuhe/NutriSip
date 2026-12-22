@@ -365,6 +365,9 @@ export default function VerificationModal({
                       returnKeyType="next"
                       accessibilityLabel="Takaran saji dalam mililiter"
                     />
+                    <Animated.Text style={[TYPE.small, { color: t.muted, marginTop: 4 }]}>
+                      Porsi 1× minum di label
+                    </Animated.Text>
                   </View>
 
                   <View style={styles.colHalf}>
@@ -399,6 +402,9 @@ export default function VerificationModal({
                       returnKeyType="next"
                       accessibilityLabel="Sajian per kemasan"
                     />
+                    <Animated.Text style={[TYPE.small, { color: t.muted, marginTop: 4 }]}>
+                      Jumlah porsi dalam 1 botol
+                    </Animated.Text>
                   </View>
                 </View>
 
@@ -432,6 +438,9 @@ export default function VerificationModal({
                     returnKeyType="next"
                     accessibilityLabel="Volume kemasan dalam mililiter"
                   />
+                  <Animated.Text style={[TYPE.small, { color: t.muted, marginTop: 4 }]}>
+                    Isi bersih 1 botol (otomatis menghitung Sajian = Volume ÷ Takaran saji)
+                  </Animated.Text>
                 </View>
 
                 {packageSizeAssumed ? (
