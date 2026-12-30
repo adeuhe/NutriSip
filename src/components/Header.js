@@ -12,6 +12,7 @@ export default function Header({
   isHistoryActive = false,
   isDarkMode: isDarkModeProp,
   onToggleDarkMode,
+  onLogin,
 }) {
   const { isDarkMode: ctxDark, staticColors, toggleTheme } = useTheme(isDarkModeProp);
   const effectiveDark = isDarkModeProp !== undefined ? isDarkModeProp : ctxDark;
@@ -28,22 +29,36 @@ export default function Header({
       </View>
 
       <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.userBtn}
-          onPress={onOpenProfile}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={`Profil ${rawName}`}
-        >
-          <ThemedText
-            color="muted"
-            style={TYPE.captionMedium}
-            numberOfLines={1}
-            ellipsizeMode="tail"
+        {onLogin ? (
+          <TouchableOpacity
+            style={styles.loginBtn}
+            onPress={onLogin}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Masuk atau daftar akun"
           >
-            {shortName}
-          </ThemedText>
-        </TouchableOpacity>
+            <ThemedText color="brand" style={TYPE.captionMedium}>
+              Masuk
+            </ThemedText>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={styles.userBtn}
+            onPress={onOpenProfile}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`Profil ${rawName}`}
+          >
+            <ThemedText
+              color="muted"
+              style={TYPE.captionMedium}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {shortName}
+            </ThemedText>
+          </TouchableOpacity>
+        )}
 
         {onOpenHistory ? (
           <TouchableOpacity
@@ -103,6 +118,11 @@ const styles = StyleSheet.create({
   userBtn: {
     minHeight: 44,
     maxWidth: 100,
+    justifyContent: 'center',
+    paddingHorizontal: SPACE.sm,
+  },
+  loginBtn: {
+    minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: SPACE.sm,
   },

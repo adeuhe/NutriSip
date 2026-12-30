@@ -322,7 +322,7 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     expect(screen.getByText('33,0 / 50 g · 66%')).toBeTruthy();
   });
 
-  test('App: memuat tanpa console.error saat mode normal dan toggle tema', async () => {
+  test('App: landing membuka scanner tamu dan tema tetap dapat diganti', async () => {
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     await AsyncStorage.setItem(
       '@nutrisip_user_profile',
@@ -330,10 +330,78 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     );
 
     await render(<App />);
-    await waitFor(() => expect(screen.getByText('NutriSip')).toBeTruthy());
-    expect(screen.getByText('Budi')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/Kenali Minuman/)).toBeTruthy());
+    expect(screen.queryByText('Pindai label gizi')).toBeNull();
+    expect(screen.getByLabelText('Mulai sekarang tanpa akun')).toBeTruthy();
+    expect(screen.getByLabelText('Coba tanpa akun (guest login)')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Coba tanpa akun (guest login)'));
+    await waitFor(() => expect(screen.getByText('Pindai label gizi')).toBeTruthy());
+    expect(screen.getByLabelText('Masuk atau daftar akun')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Aktifkan mode gelap'));
+    await fireEvent.press(screen.getByLabelText('Masuk atau daftar akun'));
+    expect(screen.getByPlaceholderText('nama@email.com')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Kembali ke halaman sebelumnya'));
+    expect(screen.getByText('Pindai label gizi')).toBeTruthy();
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
+  });
+
+  test('App: halaman awal menawarkan login dan kembali dari form masuk', async () => {
+    const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const originalKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key';
+
+    try {
+      await render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/Kenali Minuman/)).toBeTruthy();
+      });
+      expect(screen.getByText('Panduan penggunaan')).toBeTruthy();
+      expect(screen.getByText('Foto label atau pilih gambar dari galeri.')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Sudah punya akun? Masuk'));
+      expect(screen.getByPlaceholderText('nama@email.com')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Kembali ke halaman sebelumnya'));
+      expect(screen.getByText(/Kenali Minuman/)).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Daftar akun NutriSip'));
+      expect(screen.getByPlaceholderText('Contoh: Ahmad Zaenasy')).toBeTruthy();
+    } finally {
+      process.env.EXPO_PUBLIC_SUPABASE_URL = originalUrl;
+      process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+    }
+  });
+
+  test('App: riwayat akun tamu menampilkan scan asli tanpa data dummy', async () => {
+    await AsyncStorage.setItem(
+      '@nutrisip_scan_history',
+      JSON.stringify([
+        {
+          id: 'drink-scan-real-1',
+          productName: 'Teh Hasil Scan',
+          timestamp: new Date().toISOString(),
+          servingSize: 250,
+          packageSize: 250,
+          totalPackageSugar: 10,
+          sugar: 4,
+          sodium: 10,
+          fat: 0,
+          sugarLevel: 'B',
+          sodiumLevel: 'B',
+          fatLevel: 'A',
+          overallGrade: 'B',
+          score: 80,
+        },
+      ])
+    );
+
+    await render(<App />);
+    await waitFor(() => expect(screen.getByLabelText('Mulai sekarang tanpa akun')).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText('Mulai sekarang tanpa akun'));
+    await fireEvent.press(screen.getByText('Riwayat'));
+
+    await waitFor(() => expect(screen.getByText('Teh Hasil Scan')).toBeTruthy());
+    expect(screen.queryByText('Teh Melati Kemasan Botol (Rendah Gula)')).toBeNull();
   });
 });

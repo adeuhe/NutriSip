@@ -28,7 +28,6 @@ export default function ResultModal({
   isDarkMode = false,
   onSaveAndClose,
   onCloseOnly,
-  onEditNumbers = null,
 }) {
   const { colors: t, staticColors, isDarkMode: ctxDark } = useTheme(isDarkMode);
   const effectiveDark = isDarkMode !== undefined ? isDarkMode : ctxDark;
@@ -51,6 +50,7 @@ export default function ResultModal({
     score,
     verification = 'manual',
     fieldDetails = null,
+    crossCheckWarning = null,
     personalizedAlerts = [],
   } = result;
 
@@ -113,8 +113,8 @@ export default function ResultModal({
                 </View>
               </Animated.View>
 
-              {/* Auto-calculate verification banner */}
-              {verification === 'auto' ? (
+              {/* OCR result summary */}
+              {verification === 'auto' || verification === 'ocr' ? (
                 <Animated.View
                   style={[
                     styles.alertCard,
@@ -128,7 +128,9 @@ export default function ResultModal({
                   <View style={styles.alertHeader}>
                     <Ionicons name="checkmark-circle-outline" size={18} color={staticColors.brand} />
                     <Animated.Text style={[TYPE.subSemi, { color: staticColors.brand, flex: 1 }]}>
-                      Dibaca dan diperiksa otomatis (2× baca sama + konfirmasi)
+                      {verification === 'auto'
+                        ? 'Dibaca dan diperiksa otomatis'
+                        : 'Hasil OCR telah dikonfirmasi'}
                     </Animated.Text>
                   </View>
                   {fieldDetails ? (
@@ -143,18 +145,23 @@ export default function ResultModal({
                         .join(' · ')}
                     </Animated.Text>
                   ) : null}
-                  {onEditNumbers ? (
-                    <TouchableOpacity
-                      onPress={onEditNumbers}
-                      style={{ marginTop: SPACE.xs, alignSelf: 'flex-start' }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Koreksi angka"
-                    >
-                      <Animated.Text style={[TYPE.captionMedium, { color: t.brand }]}>
-                        Koreksi angka
-                      </Animated.Text>
-                    </TouchableOpacity>
-                  ) : null}
+                </Animated.View>
+              ) : null}
+
+              {crossCheckWarning ? (
+                <Animated.View
+                  style={[
+                    styles.alertCard,
+                    {
+                      backgroundColor: t.bg,
+                      borderColor: t.border,
+                      borderLeftColor: staticColors.gradeText.C,
+                    },
+                  ]}
+                >
+                  <Animated.Text style={[TYPE.caption, { color: t.gradeText.C }]}>
+                    {crossCheckWarning}
+                  </Animated.Text>
                 </Animated.View>
               ) : null}
 

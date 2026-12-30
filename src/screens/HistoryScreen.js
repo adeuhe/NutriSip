@@ -359,7 +359,11 @@ export default function HistoryScreen({
                   <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
                     {formatDateId(selectedItem.timestamp)}
                     {selectedItem.configVersion ? ` · Konfig v${selectedItem.configVersion}` : ''}
-                    {selectedItem.verification === 'auto' ? ' · Hitung otomatis' : ' · Verifikasi manual'}
+                    {selectedItem.verification === 'auto'
+                      ? ' · Hitung otomatis'
+                      : selectedItem.verification === 'ocr'
+                        ? ' · Hasil OCR'
+                        : ' · Verifikasi manual'}
                   </Animated.Text>
 
                   <Animated.View style={[styles.detailHero, { backgroundColor: t.bg, borderColor: t.border }]}>

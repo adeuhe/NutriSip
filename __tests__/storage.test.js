@@ -43,7 +43,7 @@ describe('FASE 4: storage.js - Ketahanan Data & Korupsi AsyncStorage', () => {
 
   test('Menambahkan, menghapus, dan mengosongkan riwayat dengan benar', async () => {
     const initial = await storageService.getScanHistory();
-    expect(initial.length).toBeGreaterThan(0);
+    expect(initial).toEqual([]);
 
     const added = await storageService.addScanItem({ id: 'new-1', productName: 'Test Drink' });
     expect(added[0].id).toBe('new-1');
@@ -53,6 +53,27 @@ describe('FASE 4: storage.js - Ketahanan Data & Korupsi AsyncStorage', () => {
 
     const cleared = await storageService.clearScanHistory();
     expect(cleared).toEqual([]);
+  });
+
+  test('Memulai riwayat kosong dan menghapus data dummy dari semua akun', async () => {
+    expect(await storageService.getScanHistory()).toEqual([]);
+    expect(await storageService.getScanHistory('account-1')).toEqual([]);
+
+    const actualScan = { id: 'drink-scan-123', productName: 'Teh Hasil Scan' };
+    const legacyDummy = { id: 'sample-1', productName: 'Minuman Contoh' };
+    await AsyncStorage.setItem(
+      '@nutrisip_scan_history',
+      JSON.stringify([legacyDummy, actualScan])
+    );
+    await AsyncStorage.setItem(
+      '@nutrisip_scan_history_account-1',
+      JSON.stringify([legacyDummy, actualScan])
+    );
+
+    expect(await storageService.getScanHistory()).toEqual([actualScan]);
+    expect(await storageService.getScanHistory('account-1')).toEqual([actualScan]);
+    expect(JSON.parse(await AsyncStorage.getItem('@nutrisip_scan_history'))).toEqual([actualScan]);
+    expect(JSON.parse(await AsyncStorage.getItem('@nutrisip_scan_history_account-1'))).toEqual([actualScan]);
   });
 
   test('Menolak profil atau item riwayat tidak valid dan menyimpan dark mode + clearAllData', async () => {

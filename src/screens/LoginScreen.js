@@ -17,10 +17,10 @@ import { AnimatedTextInput } from '../components/ThemedViews';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
-export default function LoginScreen({ onAuthSuccess }) {
+export default function LoginScreen({ onAuthSuccess, onBack, initialMode = 'login' }) {
   const { isDarkMode, staticColors } = useTheme();
   const c = staticColors;
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -113,6 +113,19 @@ export default function LoginScreen({ onAuthSuccess }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {onBack ? (
+            <TouchableOpacity
+              onPress={onBack}
+              style={styles.backButton}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Kembali ke halaman sebelumnya"
+            >
+              <Ionicons name="arrow-back" size={18} color={c.brand} />
+              <Text style={[TYPE.subSemi, { color: c.brand }]}>Kembali</Text>
+            </TouchableOpacity>
+          ) : null}
+
           {/* Brand Header */}
           <View style={styles.brandBlock}>
             <View
@@ -319,6 +332,15 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: SPACE.lg,
+  },
+  backButton: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    paddingHorizontal: SPACE.sm,
+    marginBottom: SPACE.md,
   },
   brandBlock: {
     alignItems: 'center',

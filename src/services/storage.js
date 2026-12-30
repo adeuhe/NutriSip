@@ -15,180 +15,6 @@ const logDevError = (msg, err) => {
   }
 };
 
-function localDayIso(daysAgo, hour = 10, minute = 15) {
-  const now = new Date();
-  if (daysAgo === 0) {
-    const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
-    if (candidate.getTime() <= now.getTime()) return candidate.toISOString();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.max(0, now.getHours() - 1), now.getMinutes(), 0, 0).toISOString();
-  }
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, minute, 0, 0).toISOString();
-}
-
-// Contoh data awal sampel minuman 7 hari (1 minggu) dengan totalPackageSugar bervariasi
-const INITIAL_BEVERAGE_HISTORY = [
-  {
-    id: 'sample-1',
-    productName: 'Teh Melati Kemasan Botol (Rendah Gula)',
-    timestamp: localDayIso(0, 9, 30),
-    imageUri: null,
-    servingSize: 250,
-    packageSize: 250,
-    totalPackageSugar: 0.8,
-    sugar: 0.3,
-    sodium: 17.0,
-    fat: 0.2,
-    sugarLevel: 'A',
-    sodiumLevel: 'B',
-    fatLevel: 'A',
-    overallGrade: 'B',
-    overallColor: '#22c55e',
-    score: 85,
-    configVersion: 1,
-    statusText: 'Komposisi moderat: natrium level B (rendah).',
-  },
-  {
-    id: 'sample-2',
-    productName: 'Susu Kedelai UHT Murni',
-    timestamp: localDayIso(1, 14, 20),
-    imageUri: null,
-    servingSize: 250,
-    packageSize: 250,
-    totalPackageSugar: 7.5,
-    sugar: 3.0,
-    sodium: 3.0,
-    fat: 0.7,
-    sugarLevel: 'B',
-    sodiumLevel: 'A',
-    fatLevel: 'B',
-    overallGrade: 'B',
-    overallColor: '#22c55e',
-    score: 82,
-    configVersion: 1,
-    statusText: 'Komposisi moderat: gula level B (rendah), lemak total level B (rendah).',
-  },
-  {
-    id: 'sample-3',
-    productName: 'Air Mineral Kemasan',
-    timestamp: localDayIso(1, 10, 5),
-    imageUri: null,
-    servingSize: 600,
-    packageSize: 600,
-    totalPackageSugar: 0.0,
-    sugar: 0.0,
-    sodium: 1.0,
-    fat: 0.0,
-    sugarLevel: 'A',
-    sodiumLevel: 'A',
-    fatLevel: 'A',
-    overallGrade: 'A',
-    overallColor: '#00873E',
-    score: 100,
-    configVersion: 1,
-    statusText: 'Sangat rendah gula, natrium, dan lemak total. Aman untuk hidrasi rutin.',
-  },
-  {
-    id: 'sample-4',
-    productName: 'Kopi Susu Gula Aren Kaleng',
-    timestamp: localDayIso(2, 16, 10),
-    imageUri: null,
-    servingSize: 240,
-    packageSize: 360,
-    totalPackageSugar: 28.8,
-    sugar: 8.0,
-    sodium: 100.0,
-    fat: 2.0,
-    sugarLevel: 'C',
-    sodiumLevel: 'B',
-    fatLevel: 'B',
-    overallGrade: 'C',
-    overallColor: '#eab308',
-    score: 58,
-    configVersion: 1,
-    statusText: 'Perhatikan porsi — pemicu: Gula level C (sedang).',
-  },
-  {
-    id: 'sample-5',
-    productName: 'Minuman Isotonik Botol',
-    timestamp: localDayIso(3, 15, 45),
-    imageUri: null,
-    servingSize: 250,
-    packageSize: 500,
-    totalPackageSugar: 32.5,
-    sugar: 6.5,
-    sodium: 160.0,
-    fat: 0.0,
-    sugarLevel: 'C',
-    sodiumLevel: 'C',
-    fatLevel: 'A',
-    overallGrade: 'C',
-    overallColor: '#eab308',
-    score: 59,
-    configVersion: 1,
-    statusText: 'Perhatikan porsi — pemicu: Gula level C (sedang), natrium level C (sedang).',
-  },
-  {
-    id: 'sample-6',
-    productName: 'Teh Hijau Tawar (Tanpa Gula)',
-    timestamp: localDayIso(4, 11, 30),
-    imageUri: null,
-    servingSize: 250,
-    packageSize: 500,
-    totalPackageSugar: 1.5,
-    sugar: 0.3,
-    sodium: 17.0,
-    fat: 0.2,
-    sugarLevel: 'A',
-    sodiumLevel: 'B',
-    fatLevel: 'A',
-    overallGrade: 'B',
-    overallColor: '#22c55e',
-    score: 86,
-    configVersion: 1,
-    statusText: 'Komposisi moderat: natrium level B (rendah).',
-  },
-  {
-    id: 'sample-7',
-    productName: 'Minuman Jeruk Bulir Manis',
-    timestamp: localDayIso(5, 13, 15),
-    imageUri: null,
-    servingSize: 350,
-    packageSize: 350,
-    totalPackageSugar: 52.0,
-    sugar: 14.9,
-    sodium: 25.0,
-    fat: 0.0,
-    sugarLevel: 'D',
-    sodiumLevel: 'B',
-    fatLevel: 'A',
-    overallGrade: 'D',
-    overallColor: '#D32F2F',
-    score: 31,
-    configVersion: 1,
-    statusText: 'Waspada tinggi — pemicu: Gula level D (tinggi).',
-  },
-  {
-    id: 'sample-8',
-    productName: 'Susu UHT Full Cream',
-    timestamp: localDayIso(6, 8, 40),
-    imageUri: null,
-    servingSize: 250,
-    packageSize: 250,
-    totalPackageSugar: 11.3,
-    sugar: 4.5,
-    sodium: 45.0,
-    fat: 3.5,
-    sugarLevel: 'B',
-    sodiumLevel: 'B',
-    fatLevel: 'C',
-    overallGrade: 'C',
-    overallColor: '#eab308',
-    score: 62,
-    configVersion: 1,
-    statusText: 'Perhatikan porsi — pemicu: Lemak total level C (sedang).',
-  },
-];
-
 function isValidProfileObject(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
   if (typeof obj.name !== 'string') return false;
@@ -201,7 +27,13 @@ function isValidProfileObject(obj) {
 function sanitizeHistoryArray(list) {
   if (!Array.isArray(list)) return [];
   return list.filter(
-    item => item && typeof item === 'object' && !Array.isArray(item) && typeof item.id === 'string' && typeof item.productName === 'string'
+    item =>
+      item &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof item.id === 'string' &&
+      !item.id.startsWith('sample-') &&
+      typeof item.productName === 'string'
   );
 }
 
@@ -291,28 +123,16 @@ export const storageService = {
       const key = getHistoryKey(userId);
       const data = await AsyncStorage.getItem(key);
       if (!data) {
-        // Akun login baru dimulai kosong (0 asupan), tanpa data dummy
-        if (userId) {
-          await AsyncStorage.setItem(key, JSON.stringify([]));
-          return [];
-        }
-        await AsyncStorage.setItem(key, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
-        return INITIAL_BEVERAGE_HISTORY;
+        await AsyncStorage.setItem(key, JSON.stringify([]));
+        return [];
       }
       const parsed = JSON.parse(data);
       if (!Array.isArray(parsed)) {
         return [];
       }
       const sanitized = sanitizeHistoryArray(parsed);
-      if (!userId) {
-        const isLegacySeedOnly =
-          sanitized.length > 0 &&
-          sanitized.length <= 3 &&
-          sanitized.every(item => item.id === 'sample-1' || item.id === 'sample-2' || item.id === 'sample-3');
-        if (isLegacySeedOnly) {
-          await AsyncStorage.setItem(key, JSON.stringify(INITIAL_BEVERAGE_HISTORY));
-          return INITIAL_BEVERAGE_HISTORY;
-        }
+      if (sanitized.length !== parsed.length) {
+        await AsyncStorage.setItem(key, JSON.stringify(sanitized));
       }
       return sanitized;
     } catch (e) {

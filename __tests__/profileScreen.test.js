@@ -270,27 +270,21 @@ describe('Fase 2 & 3 — ProfileScreen & Integrasi App.js', () => {
     expect(await storageService.getUserProfile()).toBeNull();
   });
 
-  test('Integrasi App.js: ubah nama di Profil langsung memperbarui sapaan Header', async () => {
-    await storageService.saveUserProfile({
-      name: 'Budi',
-      age: 21,
-      gender: 'Laki-laki',
-      healthFocus: 'umum',
-      dailySugarLimit: 50,
-      dailySodiumLimit: 2000,
-      isConfigured: true,
-    });
-
+  test('Integrasi App.js: Profil tamu menawarkan masuk atau daftar, bukan data profil default', async () => {
     await render(<App />);
-    await waitFor(() => expect(screen.getByLabelText('Profil Budi')).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText('Mulai sekarang tanpa akun'));
+    await waitFor(() => expect(screen.getByLabelText('Pindai minuman')).toBeTruthy());
 
-    await fireEvent.press(screen.getByLabelText('Profil Budi'));
-    await waitFor(() => expect(screen.getByLabelText('Edit data diri')).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText('Profil'));
+    await waitFor(() => expect(screen.getByText('Profil tamu')).toBeTruthy());
+    expect(screen.queryByText('Data diri')).toBeNull();
+    expect(screen.queryByText('Tamu')).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText('Edit data diri'));
-    await fireEvent.changeText(screen.getByLabelText('Nama panggilan'), 'Citra Dewi');
-    await fireEvent.press(screen.getByLabelText('Simpan data diri'));
+    await fireEvent.press(screen.getByLabelText('Masuk ke akun NutriSip'));
+    expect(screen.getByPlaceholderText('nama@email.com')).toBeTruthy();
 
-    await waitFor(() => expect(screen.getByLabelText('Profil Citra Dewi')).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText('Kembali ke halaman sebelumnya'));
+    await fireEvent.press(screen.getByLabelText('Daftar akun NutriSip'));
+    expect(screen.getByPlaceholderText('Contoh: Ahmad Zaenasy')).toBeTruthy();
   });
 });

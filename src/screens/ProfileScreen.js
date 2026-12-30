@@ -63,6 +63,9 @@ export default function ProfileScreen({
   userId = null,
   authSession = null,
   authUserEmail = null,
+  guestMode = false,
+  onLogin = null,
+  onRegister = null,
   onSignOut = null,
   onProfileUpdated,
   onResetProfile,
@@ -348,7 +351,7 @@ export default function ProfileScreen({
   const handleToggleAutoCalculate = async next => {
     setAutoCalculateEnabled(next);
     await storageService.saveAutoCalculateEnabled?.(next);
-    onShowToast?.(next ? 'Hitung otomatis diaktifkan' : 'Hitung otomatis dinonaktifkan');
+    onShowToast?.(next ? 'Pemeriksaan ulang OCR diaktifkan' : 'Pemeriksaan ulang OCR dinonaktifkan');
   };
 
   const handleSaveGeminiKey = async () => {
@@ -431,6 +434,54 @@ export default function ProfileScreen({
     activityStats.gradeDistribution.C,
     activityStats.gradeDistribution.D
   );
+
+  if (guestMode) {
+    return (
+      <Animated.View style={[styles.container, { backgroundColor: t.bg }]}>
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
+          <Animated.View style={[styles.card, styles.guestCard, { backgroundColor: t.surface, borderColor: t.border }]}>
+            <ThemedIcon name="person-circle-outline" size={52} colorKey="brand" />
+            <Animated.Text style={[TYPE.h2, styles.guestTitle, { color: t.text }]}>
+              Profil tamu
+            </Animated.Text>
+            <Animated.Text style={[TYPE.sub, styles.guestDescription, { color: t.muted }]}>
+              Masuk atau daftar untuk mengisi profil dan menyimpan aktivitas NutriSip ke akunmu.
+            </Animated.Text>
+            {onLogin ? (
+              <TouchableOpacity
+                onPress={onLogin}
+                style={styles.guestAction}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Masuk ke akun NutriSip"
+              >
+                <Animated.View style={[styles.primaryBtn, { backgroundColor: t.brand }]}>
+                  <Animated.Text style={[TYPE.subSemi, { color: t.onBrand }]}>Masuk</Animated.Text>
+                </Animated.View>
+              </TouchableOpacity>
+            ) : null}
+            {onRegister ? (
+              <TouchableOpacity
+                onPress={onRegister}
+                style={[styles.guestAction, styles.guestRegisterAction]}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Daftar akun NutriSip"
+              >
+                <Animated.View style={[styles.outlineBtnFull, { borderColor: t.brand }]}>
+                  <Animated.Text style={[TYPE.subSemi, { color: t.brand }]}>Daftar</Animated.Text>
+                </Animated.View>
+              </TouchableOpacity>
+            ) : null}
+          </Animated.View>
+        </ScrollView>
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View style={[styles.container, { backgroundColor: t.bg }]}>
@@ -1163,16 +1214,16 @@ export default function ProfileScreen({
             >
               <View style={{ flex: 1, paddingRight: SPACE.sm }}>
                 <Animated.Text style={[TYPE.subSemi, { color: t.text }]}>
-                  Hitung otomatis bila AI yakin
+                Periksa ulang hasil OCR
                 </Animated.Text>
                 <Animated.Text style={[TYPE.caption, { color: t.muted, marginTop: 2 }]}>
-                  Lewati form verifikasi saat 2× baca sama dan terkonfirmasi.
+                Jalankan pembacaan dan pengecekan AI tambahan sebelum konfirmasi nilai.
                 </Animated.Text>
               </View>
               <Switch
                 value={autoCalculateEnabled}
                 onValueChange={handleToggleAutoCalculate}
-                accessibilityLabel="Hitung otomatis bila AI yakin"
+                accessibilityLabel="Periksa ulang hasil OCR"
                 trackColor={{ false: staticColors.border, true: staticColors.brand }}
               />
             </Animated.View>
@@ -1470,6 +1521,26 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.card,
     borderWidth: HAIRLINE,
     padding: SPACE.lg,
+  },
+  guestCard: {
+    alignItems: 'center',
+    marginTop: SPACE.lg,
+  },
+  guestTitle: {
+    textAlign: 'center',
+    marginTop: SPACE.md,
+  },
+  guestDescription: {
+    textAlign: 'center',
+    marginTop: SPACE.sm,
+    marginBottom: SPACE.lg,
+  },
+  guestAction: {
+    width: '100%',
+    minHeight: 44,
+  },
+  guestRegisterAction: {
+    marginTop: SPACE.sm,
     marginBottom: SPACE.md,
   },
   profileHeaderRow: {

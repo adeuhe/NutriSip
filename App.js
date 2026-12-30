@@ -26,6 +26,7 @@ import { ToastBar, ConfirmDialog } from './src/components/FeedbackUI';
 
 // Screens & Components
 import LoginScreen from './src/screens/LoginScreen';
+import LandingScreen from './src/screens/LandingScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import Header from './src/components/Header';
 import HomeScreen from './src/screens/HomeScreen';
@@ -38,16 +39,22 @@ export default function App() {
   const [authSession, setAuthSession] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [scanHistory, setScanHistory] = useState([]);
+  const [guestMode, setGuestMode] = useState(false);
   const [initialDarkMode, setInitialDarkMode] = useState(false);
   const [initialThemePref, setInitialThemePref] = useState('light');
   const [activeConfig, setActiveConfig] = useState(DEFAULT_NUTRI_CONFIG);
 
   const loadAppData = async (sessionOverride = authSession) => {
     const uid = sessionOverride?.user?.id || null;
-    const [profile, history] = await Promise.all([
+    const [accountProfile, anonymousProfile, history] = await Promise.all([
       storageService.getUserProfile(uid),
+      uid ? storageService.getUserProfile(null) : Promise.resolve(null),
       storageService.getScanHistory(uid),
     ]);
+    const profile = accountProfile || anonymousProfile;
+    if (uid && anonymousProfile && !accountProfile) {
+      await storageService.saveUserProfile(anonymousProfile, uid);
+    }
     const mergedProfile =
       profile && sessionOverride?.user?.email && !profile.email
         ? { ...profile, email: sessionOverride.user.email }
@@ -58,7 +65,7 @@ export default function App() {
     return { profile: mergedProfile, history };
   };
 
-  const syncAccountFromSupabase = async session => {
+  const syncAccountFromSupabase = async (session, { preserveLocalHistory = false } = {}) => {
     if (!session?.user?.id) return;
     const uid = session.user.id;
     const [remoteProfile, remoteHistory] = await Promise.all([
@@ -74,8 +81,19 @@ export default function App() {
       setUserProfile(withEmail);
     }
     if (Array.isArray(remoteHistory)) {
-      await storageService.setScanHistory(remoteHistory, uid);
-      setScanHistory(remoteHistory);
+      let historyToSave = remoteHistory;
+      if (preserveLocalHistory) {
+        const localHistory = await storageService.getScanHistory(uid);
+        const byId = new Map();
+        [...remoteHistory, ...localHistory].forEach(item => {
+          if (item?.id) byId.set(item.id, item);
+        });
+        historyToSave = [...byId.values()].sort(
+          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+        );
+      }
+      const savedHistory = await storageService.setScanHistory(historyToSave, uid);
+      setScanHistory(savedHistory);
     }
   };
 
@@ -83,8 +101,9 @@ export default function App() {
     let active = true;
     authService.getSession().then(async session => {
       const uid = session?.user?.id || null;
-      const [profile, history, darkPref, themePref, cachedCfg] = await Promise.all([
+      const [accountProfile, anonymousProfile, history, darkPref, themePref, cachedCfg] = await Promise.all([
         storageService.getUserProfile(uid),
+        uid ? storageService.getUserProfile(null) : Promise.resolve(null),
         storageService.getScanHistory(uid),
         storageService.getDarkMode(),
         storageService.getThemePreference(),
@@ -92,6 +111,10 @@ export default function App() {
         migrateCustomDataset(),
       ]);
       if (!active) return;
+      const profile = accountProfile || anonymousProfile;
+      if (uid && anonymousProfile && !accountProfile) {
+        await storageService.saveUserProfile(anonymousProfile, uid);
+      }
       const mergedProfile =
         profile && session?.user?.email && !profile.email
           ? { ...profile, email: session.user.email }
@@ -157,6 +180,8 @@ export default function App() {
         setUserProfile={setUserProfile}
         scanHistory={scanHistory}
         setScanHistory={setScanHistory}
+        guestMode={guestMode}
+        setGuestMode={setGuestMode}
         activeConfig={activeConfig}
         loadAppData={loadAppData}
         syncAccountFromSupabase={syncAccountFromSupabase}
@@ -172,6 +197,8 @@ function AppShell({
   setUserProfile,
   scanHistory,
   setScanHistory,
+  guestMode,
+  setGuestMode,
   activeConfig,
   loadAppData,
   syncAccountFromSupabase,
@@ -180,6 +207,8 @@ function AppShell({
   const userId = authSession?.user?.id || null;
   const { isDarkMode, colors, staticColors, statusBarStyle, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState('scan');
+  const [showLoginScreen, setShowLoginScreen] = useState(false);
+  const [loginMode, setLoginMode] = useState('login');
   const [profileDirty, setProfileDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState(null);
   const [toast, setToast] = useState({ visible: false, message: '', actionLabel: null, onAction: null });
@@ -258,6 +287,38 @@ function AppShell({
     setUserProfile(null);
   };
 
+  const openLogin = (mode = 'login') => {
+    setLoginMode(mode);
+    setShowLoginScreen(true);
+  };
+
+  const handleLoginSuccess = async session => {
+    const wasGuest = guestMode;
+    setAuthSession(session);
+    const { history: accountHistory } = await loadAppData(session);
+    if (wasGuest) {
+      const guestHistory = (await storageService.getScanHistory(null)).filter(
+        item => !String(item.id).startsWith('sample-')
+      );
+      const byId = new Map();
+      [...guestHistory, ...(accountHistory || [])].forEach(item => {
+        if (item?.id) byId.set(item.id, item);
+      });
+      const mergedHistory = [...byId.values()].sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+      await storageService.setScanHistory(mergedHistory, session?.user?.id);
+      setScanHistory(mergedHistory);
+      await Promise.all(
+        guestHistory.map(item => userSyncService.insertUserScan(session, item))
+      );
+    }
+    setGuestMode(false);
+    setShowLoginScreen(false);
+    await syncAccountFromSupabase(session, { preserveLocalHistory: wasGuest });
+    showToast('Berhasil masuk');
+  };
+
   const wrapShell = content => {
     if (Platform.OS !== 'web') return content;
     return (
@@ -269,17 +330,43 @@ function AppShell({
     );
   };
 
-  if (authConfigured && !authSession) {
+  if (showLoginScreen) {
     return wrapShell(
       <>
         <StatusBar barStyle={statusBarStyle} backgroundColor={staticColors.bg} />
         <LoginScreen
-          onAuthSuccess={async session => {
-            setAuthSession(session);
-            await loadAppData(session);
-            await syncAccountFromSupabase(session);
-            showToast('Berhasil masuk');
+          initialMode={loginMode}
+          onBack={() => setShowLoginScreen(false)}
+          onAuthSuccess={handleLoginSuccess}
+        />
+      </>
+    );
+  }
+
+  if (!authSession && !guestMode) {
+    return wrapShell(
+      <>
+        <StatusBar barStyle={statusBarStyle} backgroundColor={staticColors.bg} />
+        <LandingScreen
+          onTryAsGuest={() => {
+            setUserProfile(current =>
+              current?.isConfigured
+                ? current
+                : {
+                    name: 'Tamu',
+                    age: 21,
+                    gender: 'Laki-laki',
+                    healthFocus: 'umum',
+                    dailySugarLimit: 50,
+                    dailySodiumLimit: 2000,
+                    isConfigured: true,
+                  }
+            );
+            setGuestMode(true);
+            setActiveTab('scan');
           }}
+          onLogin={() => openLogin('login')}
+          onRegister={() => openLogin('register')}
         />
       </>
     );
@@ -360,6 +447,9 @@ function AppShell({
             userId={userId}
             authSession={authSession}
             authUserEmail={authSession?.user?.email || null}
+            guestMode={guestMode}
+            onLogin={() => openLogin('login')}
+            onRegister={() => openLogin('register')}
             onSignOut={
               authConfigured
                 ? async () => {
@@ -367,6 +457,7 @@ function AppShell({
                     setAuthSession(null);
                     setUserProfile(null);
                     setScanHistory([]);
+                    setGuestMode(false);
                     setProfileDirty(false);
                     showToast('Berhasil keluar akun');
                   }
@@ -417,6 +508,7 @@ function AppShell({
           isHistoryActive={activeTab === 'history'}
           isDarkMode={isDarkMode}
           onToggleDarkMode={toggleTheme}
+          onLogin={guestMode ? () => openLogin('login') : null}
         />
 
         <View style={styles.body}>{renderTabContent()}</View>

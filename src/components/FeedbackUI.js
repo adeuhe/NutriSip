@@ -15,6 +15,7 @@ export function ConfirmDialog({
   visible,
   title,
   message,
+  warning = null,
   confirmLabel = 'Lanjutkan',
   cancelLabel = 'Batal',
   destructive = false,
@@ -42,6 +43,11 @@ export function ConfirmDialog({
             {message ? (
               <Animated.Text style={[TYPE.sub, { color: colors.muted, marginBottom: SPACE.xl }]}>
                 {message}
+              </Animated.Text>
+            ) : null}
+            {warning ? (
+              <Animated.Text style={[TYPE.caption, { color: colors.gradeText.C, marginBottom: SPACE.md }]}>
+                {warning}
               </Animated.Text>
             ) : null}
             <View style={styles.actions}>

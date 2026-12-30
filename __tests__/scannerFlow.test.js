@@ -174,7 +174,88 @@ describe('ScannerScreen - Dialog Gagal Baca & Pilihan Manual / Beranda', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  test('9. App.js: menekan Tidak pada dialog gagal baca memindahkan activeTab ke home', async () => {
+  test('9. OCR lengkap menampilkan konfirmasi read-only sebelum grade dihitung', async () => {
+    jest.spyOn(visionOcr, 'extractNutritionFromImage').mockResolvedValue({
+      analysisStatus: 'COMPLETE',
+      productName: 'Teh Manis',
+      fields: { servingSize: 250, servingsPerContainer: 1, sugar: 10, sodium: 20, fat: 0 },
+      packageSize: 250,
+      fieldDetails: {},
+      autoCalculate: false,
+      needsMissingQuestion: false,
+    });
+
+    await pickImageAndAnalyze();
+    await waitFor(() => expect(screen.getByLabelText('Ya, hitung grade')).toBeTruthy());
+    expect(screen.getByText('Langkah 2 dari 3 · Verifikasi angka')).toBeTruthy();
+    expect(screen.getByText(/sudah sesuai dengan angka yang tertulis di kemasan/)).toBeTruthy();
+    expect(screen.getByText('OCR bisa keliru membaca teks. Periksa kembali label kemasan.')).toBeTruthy();
+    expect(screen.queryByText('Periksa nilai gizi')).toBeNull();
+    expect(screen.queryByLabelText('Koreksi angka')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Ya, hitung grade'));
+    await waitFor(() => expect(screen.getByText(/Skor/)).toBeTruthy());
+    expect(screen.getByText('Hasil OCR telah dikonfirmasi')).toBeTruthy();
+    expect(screen.getByText('Langkah 3 dari 3 · Hasil Nutri-Grade')).toBeTruthy();
+  });
+
+  test('10. OCR dengan nilai gizi yang hilang meminta foto ulang, bukan membuka verifikasi manual', async () => {
+    jest.spyOn(visionOcr, 'extractNutritionFromImage').mockResolvedValue({
+      analysisStatus: 'INCOMPLETE',
+      productName: 'Teh Manis',
+      fields: { servingSize: 250, servingsPerContainer: null, sugar: 10, sodium: null, fat: 0 },
+      packageSize: null,
+      fieldDetails: {},
+      autoCalculate: false,
+      needsMissingQuestion: false,
+    });
+
+    await pickImageAndAnalyze();
+    await waitFor(() => expect(screen.getByText('Data gizi belum terbaca lengkap')).toBeTruthy());
+    expect(screen.queryByText('Periksa nilai gizi')).toBeNull();
+    expect(screen.getByLabelText('Foto ulang')).toBeTruthy();
+  });
+
+  test('11. Volume kemasan yang tidak terbaca tidak menghalangi konfirmasi OCR', async () => {
+    jest.spyOn(visionOcr, 'extractNutritionFromImage').mockResolvedValue({
+      analysisStatus: 'COMPLETE',
+      productName: 'Teh Manis',
+      fields: { servingSize: 250, servingsPerContainer: null, sugar: 10, sodium: 20, fat: 0 },
+      packageSize: null,
+      fieldDetails: {},
+      autoCalculate: false,
+      needsMissingQuestion: true,
+      missingQuestionType: 'package_volume',
+    });
+
+    await pickImageAndAnalyze();
+    await waitFor(() => expect(screen.getByLabelText('Ya, hitung grade')).toBeTruthy());
+    expect(screen.queryByText('Periksa nilai gizi')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Ya, hitung grade'));
+    await waitFor(() => expect(screen.getByText(/Skor/)).toBeTruthy());
+  });
+
+  test('12. OCR yang tidak sesuai meminta foto ulang tanpa editor manual', async () => {
+    jest.spyOn(visionOcr, 'extractNutritionFromImage').mockResolvedValue({
+      analysisStatus: 'COMPLETE',
+      productName: 'Teh Manis',
+      fields: { servingSize: 250, servingsPerContainer: 1, sugar: 10, sodium: 20, fat: 0 },
+      packageSize: 250,
+      fieldDetails: {},
+      autoCalculate: false,
+      needsMissingQuestion: false,
+    });
+
+    await pickImageAndAnalyze();
+    await waitFor(() => expect(screen.getByLabelText('Tidak, foto ulang')).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText('Tidak, foto ulang'));
+
+    await waitFor(() => expect(screen.getByLabelText('Isi angka manual')).toBeTruthy());
+    expect(screen.queryByText('Periksa nilai gizi')).toBeNull();
+  });
+
+  test('13. App.js: menekan Tidak pada dialog gagal baca memindahkan activeTab ke home', async () => {
     await AsyncStorage.setItem(
       '@nutrisip_user_profile',
       JSON.stringify({ name: 'Budi', age: 25, healthFocus: 'umum', dailySugarLimit: 50, isConfigured: true })
@@ -188,6 +269,7 @@ describe('ScannerScreen - Dialog Gagal Baca & Pilihan Manual / Beranda', () => {
     });
 
     await render(<App />);
+    await fireEvent.press(screen.getByLabelText('Mulai sekarang tanpa akun'));
     await waitFor(() => expect(screen.getByLabelText('Pilih dari galeri')).toBeTruthy());
     await fireEvent.press(screen.getByLabelText('Pilih dari galeri'));
     await waitFor(() => expect(screen.getByLabelText('Analisis label foto')).toBeTruthy());

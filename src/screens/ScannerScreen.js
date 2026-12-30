@@ -97,6 +97,7 @@ export default function ScannerScreen({
     visible: false,
     title: '',
     message: '',
+    warning: null,
     confirmLabel: 'Tutup',
     cancelLabel: null,
     dismissible: true,
@@ -149,12 +150,14 @@ export default function ScannerScreen({
     cancelLabel = null,
     onConfirm = null,
     onCancel = null,
-    dismissible = true
+    dismissible = true,
+    warning = null
   ) => {
     setDialog({
       visible: true,
       title,
       message,
+      warning,
       confirmLabel,
       cancelLabel,
       dismissible,
@@ -425,34 +428,10 @@ export default function ScannerScreen({
       };
       setOcrData(nextOcrData);
 
-      if (ocrResult.autoCalculate) {
-        const calculated = calculateNutriGrade({
-          sugar: fields.sugar,
-          sodium: fields.sodium,
-          fat: fields.fat,
-          servingSize: fields.servingSize,
-          packageSize: pkgFields.packageSize,
-          packageSizeAssumed: pkgFields.packageSizeAssumed,
-          userProfile,
-          config: activeConfig,
-        });
-        if (calculated.isValid) {
-          setCalculationResult({
-            ...calculated,
-            productName: ocrResult.productName || 'Minuman kemasan',
-            servingSize: fields.servingSize,
-            servingsPerContainer: pkgFields.servingsPerContainer ?? null,
-            packageSize: calculated.packageSize,
-            packageSizeAssumed: Boolean(pkgFields.packageSizeAssumed),
-            verification: 'auto',
-            fieldDetails: ocrResult.fieldDetails || null,
-          });
-          setShowResultModal(true);
-          return;
-        }
-      }
-
-      if (ocrResult.needsMissingQuestion) {
+      if (
+        ocrResult.needsMissingQuestion &&
+        ocrResult.missingQuestionType === 'powder_water'
+      ) {
         setMissingPrompt({
           visible: true,
           type: ocrResult.missingQuestionType || 'package_volume',
@@ -462,7 +441,12 @@ export default function ScannerScreen({
         return;
       }
 
-      setShowVerificationModal(true);
+      if (canCalculateOcrData(nextOcrData)) {
+        promptOcrConfirmation(nextOcrData, ocrResult.autoCalculate ? 'auto' : 'ocr');
+        return;
+      }
+
+      showIncompleteOcrDialog();
     } catch (error) {
       if (cancelAnalysisRef.current || !isMountedRef.current) return;
       if (error.code === 'API_KEY_MISSING') {
@@ -475,7 +459,7 @@ export default function ScannerScreen({
     }
   };
 
-  const handleConfirmCalculation = async verifiedData => {
+  const handleConfirmCalculation = async (verifiedData, verification = 'manual') => {
     setShowVerificationModal(false);
     const src = verifiedData.source || ocrData?.source || 'manual';
     if (src === 'ocr' || src === 'ocr_incomplete') {
@@ -523,9 +507,63 @@ export default function ScannerScreen({
       rawFatPerServing: verifiedData.fat,
       packageSize: calculated.packageSize,
       packageSizeAssumed: Boolean(verifiedData.packageSizeAssumed),
-      verification: 'manual',
+      verification,
+      fieldDetails: verifiedData.fieldDetails || null,
+      crossCheckWarning: verifiedData.crossCheckWarning || null,
     });
     setShowResultModal(true);
+  };
+
+  const canCalculateOcrData = data => {
+    const isValidNumber = value =>
+      value !== null &&
+      value !== undefined &&
+      value !== '' &&
+      Number.isFinite(Number(value));
+    const servingSize = Number(data?.servingSize);
+
+    return (
+      isValidNumber(data?.servingSize) &&
+      servingSize > 0 &&
+      servingSize <= 5000 &&
+      ['sugar', 'sodium', 'fat'].every(
+        key => isValidNumber(data?.[key]) && Number(data[key]) >= 0
+      )
+    );
+  };
+
+  const showIncompleteOcrDialog = () => {
+    openInfoDialog(
+      'Data gizi belum terbaca lengkap',
+      'Angka yang dibutuhkan untuk menghitung grade belum terbaca dengan jelas. Coba foto ulang tabel nilai gizi dengan seluruh angka terlihat.',
+      'Foto ulang',
+      'Tutup',
+      () => {
+        closeDialog();
+        resetScannerState();
+      },
+      closeDialog,
+      false
+    );
+  };
+
+  const promptOcrConfirmation = (data, verification) => {
+    openInfoDialog(
+      'Langkah 2 dari 3 · Verifikasi angka',
+      `Apakah nilai berikut sudah sesuai dengan angka yang tertulis di kemasan?\n\nGula: ${data.sugar} g\nNatrium: ${data.sodium} mg\nLemak total: ${data.fat} g\nTakaran saji: ${data.servingSize} ml`,
+      'Ya, hitung grade',
+      'Tidak, foto ulang',
+      () => {
+        closeDialog();
+        handleConfirmCalculation(data, verification);
+      },
+      () => {
+        closeDialog();
+        resetScannerState();
+      },
+      false,
+      'OCR bisa keliru membaca teks. Periksa kembali label kemasan.'
+    );
   };
 
   const handleSaveToHistory = async () => {
@@ -746,10 +784,6 @@ export default function ScannerScreen({
         isDarkMode={isDarkMode}
         onSaveAndClose={handleSaveToHistory}
         onCloseOnly={() => setShowResultModal(false)}
-        onEditNumbers={() => {
-          setShowResultModal(false);
-          setShowVerificationModal(true);
-        }}
       />
 
       <Modal
@@ -843,38 +877,19 @@ export default function ScannerScreen({
                     missingPrompt.type === 'powder_water' ? num : pending.servingSize;
                   const packageSizeVal =
                     missingPrompt.type === 'powder_water' ? num : num;
-                  const calculated = calculateNutriGrade({
-                    sugar: pending.sugar,
-                    sodium: pending.sodium,
-                    fat: pending.fat,
+                  setMissingPrompt({ visible: false, type: null, inputValue: '', pendingData: null });
+                  const confirmedData = {
+                    ...pending,
                     servingSize: servingSizeVal,
                     packageSize: packageSizeVal,
                     packageSizeAssumed: false,
-                    userProfile,
-                    config: activeConfig,
-                  });
-                  setMissingPrompt({ visible: false, type: null, inputValue: '', pendingData: null });
-                  if (calculated.isValid) {
-                    setOcrData({
-                      ...pending,
-                      servingSize: servingSizeVal,
-                      packageSize: packageSizeVal,
-                      packageSizeAssumed: false,
-                      packageSizeSource: 'user',
-                    });
-                    setCalculationResult({
-                      ...calculated,
-                      productName: pending.productName || 'Minuman kemasan',
-                      servingSize: servingSizeVal,
-                      packageSize: packageSizeVal,
-                      packageSizeAssumed: false,
-                      packageSizeSource: 'user',
-                      verification: 'auto',
-                      fieldDetails: pending.fieldDetails || null,
-                    });
-                    setShowResultModal(true);
+                    packageSizeSource: 'user',
+                  };
+                  setOcrData(confirmedData);
+                  if (canCalculateOcrData(confirmedData)) {
+                    promptOcrConfirmation(confirmedData, 'ocr');
                   } else {
-                    setShowVerificationModal(true);
+                    showIncompleteOcrDialog();
                   }
                 }}
                 style={{
@@ -909,6 +924,7 @@ export default function ScannerScreen({
         visible={dialog.visible}
         title={dialog.title}
         message={dialog.message}
+        warning={dialog.warning}
         confirmLabel={dialog.confirmLabel}
         cancelLabel={dialog.cancelLabel}
         dismissible={dialog.dismissible}

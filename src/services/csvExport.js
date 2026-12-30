@@ -64,7 +64,7 @@ export function buildHistoryCsv(scanHistory) {
       totalPkgSugar,
       item.overallGrade || '',
       item.score ?? '',
-      item.verification === 'auto' ? 'auto' : 'manual',
+      item.verification === 'auto' ? 'auto' : item.verification === 'ocr' ? 'ocr' : 'manual',
     ];
     rows.push(cells.map(escapeCsvCell).join(','));
   }

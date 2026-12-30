@@ -3,7 +3,7 @@
 
 **NutriSip** adalah aplikasi mobile berbasis **React Native (Expo)** yang dirancang khusus untuk memindai dan menganalisis tabel Informasi Nilai Gizi (ING) pada berbagai produk **minuman kemasan** (botol, kaleng, dan kotak UHT). 
 
-NutriSip membantu konsumen mendeteksi kandungan gula cair tersembunyi, natrium, dan lemak total, memberikan **titik kendali verifikasi manual (Human-in-the-Loop)** bagi pengguna, serta menyajikannya dalam bentuk **Nutri-Grade (Level A, B, C, D)** dengan kode warna yang mudah dipahami.
+NutriSip membantu konsumen mendeteksi kandungan gula cair tersembunyi, natrium, dan lemak total, menghitung **Nutri-Grade (Level A, B, C, D)** dari hasil OCR setelah pengguna mengonfirmasi angka yang terbaca.
 
 ---
 
@@ -27,11 +27,11 @@ NutriSip membantu konsumen mendeteksi kandungan gula cair tersembunyi, natrium, 
 
 2. **Scanner Kamera Minuman, AI Vision OCR & Unggah Galeri**:
    - Tampilan viewfinder kamera dengan sudut laser hijau neon.
-   - Ambil foto kemasan minuman langsung via kamera atau unggah dari galeri, lalu baca otomatis menggunakan **Gemini Vision OCR** (memerlukan Gemini API Key yang dapat diatur di tab Profil atau env `EXPO_PUBLIC_GEMINI_API_KEY`, dengan fallback input manual jika belum diatur) serta pencocokan dengan dataset bawaan (`SEED_BEVERAGE_DATASET`).
+   - Ambil foto kemasan minuman langsung via kamera atau unggah dari galeri, lalu baca otomatis menggunakan **Gemini Vision OCR** (memerlukan Gemini API Key yang dapat diatur di tab Profil atau env `EXPO_PUBLIC_GEMINI_API_KEY`) serta pencocokan dengan dataset bawaan (`SEED_BEVERAGE_DATASET`). Jika angka gizi terbaca lengkap, aplikasi meminta konfirmasi read-only dengan peringatan kecil bahwa OCR bisa keliru; setelah dikonfirmasi, hasil grade ditampilkan. Jika belum lengkap, pengguna diminta foto ulang.
    - Fitur *Quick Beverage Samples* untuk menguji coba sampel minuman dari dataset (Air Mineral, Teh Hijau Tawar, Teh Botol Melati, Teh Pucuk Harum) secara instan saat demo/presentasi.
 
-3. **Titik Kendali: Verifikasi Nilai Gizi Minuman (Langkah 3 Sistem)**:
-   - Pengguna memiliki kendali penuh untuk meninjau dan mengoreksi angka pembacaan OCR (*Gula, Natrium, Lemak, Takaran Saji ml*) sebelum penilaian akhir dihitung.
+3. **Konfirmasi Nilai Gizi**:
+   - Langkah 2 menampilkan angka hasil OCR tanpa kolom edit. Pengguna mengonfirmasi angka tersebut sebelum grade dihitung; jika tidak sesuai, pengguna diminta foto ulang. Input manual tetap tersedia sebagai jalur terpisah.
 
 4. **Kalkulator Nutri-Grade & Skor Gizi Minuman (0–100)**:
    - Menggunakan ambang batas standar (per 100 ml minuman siap konsumsi):
@@ -44,6 +44,15 @@ NutriSip membantu konsumen mendeteksi kandungan gula cair tersembunyi, natrium, 
    - Berjalan mandiri tanpa ketergantungan server berbayar.
    - Profil pengguna dan riwayat minuman tersimpan di memori lokal HP.
    - Sangat aman saat presentasi di depan dosen/penguji.
+
+## 👋 Mulai Tanpa Akun
+
+Pengguna yang belum masuk akan melihat landing page dengan dua pilihan:
+
+- **Mulai Sekarang** atau **Coba Tanpa Akun** membuka scanner, sampel minuman, dan fitur aplikasi tanpa autentikasi. Tombol **Coba Tanpa Akun** berada sebelum tombol **Daftar Sekarang**.
+- **Masuk** tersedia di landing page dan header saat mencoba sebagai tamu; **Daftar Sekarang** membuka formulir pendaftaran.
+- Tab Profil saat mode tamu menampilkan pilihan **Masuk** atau **Daftar**, bukan data profil default.
+- Riwayat tamu menampilkan scan asli yang tersimpan lokal. Data demo tidak dimasukkan ke riwayat; jika pengguna masuk dari mode tamu, riwayat scan asli ikut disalin ke akun.
 
 ---
 
