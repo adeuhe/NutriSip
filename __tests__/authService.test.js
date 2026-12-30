@@ -8,12 +8,14 @@ import * as WebBrowser from 'expo-web-browser';
 
 const mockGoogleOAuthStart = jest.fn();
 const mockGoogleOAuthExchange = jest.fn();
+const mockGoogleOAuthGetSession = jest.fn();
 const mockGoogleOAuthSignOut = jest.fn();
 jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn(() => ({
     auth: {
       signInWithOAuth: mockGoogleOAuthStart,
       exchangeCodeForSession: mockGoogleOAuthExchange,
+      getSession: mockGoogleOAuthGetSession,
       signOut: mockGoogleOAuthSignOut,
     },
   })),
@@ -30,6 +32,9 @@ describe('authService & LoginScreen', () => {
     global.fetch = jest.fn();
     mockGoogleOAuthStart.mockReset();
     mockGoogleOAuthExchange.mockReset();
+    mockGoogleOAuthGetSession
+      .mockReset()
+      .mockResolvedValue({ data: { session: null }, error: null });
     mockGoogleOAuthSignOut.mockReset().mockResolvedValue({ error: null });
   });
 
@@ -107,6 +112,52 @@ describe('authService & LoginScreen', () => {
     });
   });
 
+  test('startGoogleOAuth dapat menggunakan redirect halaman penuh untuk web', async () => {
+    mockGoogleOAuthStart.mockResolvedValueOnce({
+      data: { url: 'https://example.supabase.co/auth/v1/authorize?provider=google' },
+      error: null,
+    });
+
+    await authService.startGoogleOAuth('https://nutrisip.vercel.app/auth/callback', {
+      skipBrowserRedirect: false,
+    });
+
+    expect(mockGoogleOAuthStart).toHaveBeenCalledWith({
+      provider: 'google',
+      options: {
+        redirectTo: 'https://nutrisip.vercel.app/auth/callback',
+        skipBrowserRedirect: false,
+      },
+    });
+  });
+
+  test('getSession memulihkan sesi OAuth yang terdeteksi dari URL callback web', async () => {
+    mockGoogleOAuthGetSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          access_token: 'callback-access-token',
+          refresh_token: 'callback-refresh-token',
+          user: {
+            id: 'callback-user',
+            email: 'callback@nutrisip.id',
+            user_metadata: { full_name: 'Callback User' },
+          },
+        },
+      },
+      error: null,
+    });
+
+    await expect(authService.getSession()).resolves.toEqual({
+      access_token: 'callback-access-token',
+      refresh_token: 'callback-refresh-token',
+      user: {
+        id: 'callback-user',
+        email: 'callback@nutrisip.id',
+        fullName: 'Callback User',
+      },
+    });
+  });
+
   test('exchangeGoogleCode menukar kode PKCE, menyimpan sesi, dan mengambil nama profil', async () => {
     mockGoogleOAuthExchange.mockResolvedValueOnce({
       data: {
@@ -126,7 +177,6 @@ describe('authService & LoginScreen', () => {
     const res = await authService.exchangeGoogleCode({ code: 'oauth-code' });
 
     expect(mockGoogleOAuthExchange).toHaveBeenCalledWith('oauth-code');
-    expect(mockGoogleOAuthSignOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(res).toMatchObject({
       ok: true,
       session: {

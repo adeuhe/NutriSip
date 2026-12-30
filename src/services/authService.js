@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { createClient } from '@supabase/supabase-js';
 
 const AUTH_SESSION_KEY = '@nutrisip_auth_session_v1';
@@ -60,12 +61,28 @@ function getSupabaseOAuthClient() {
       storageKey: GOOGLE_OAUTH_STORAGE_KEY,
       autoRefreshToken: false,
       persistSession: true,
-      detectSessionInUrl: false,
+      detectSessionInUrl: Platform.OS === 'web',
       flowType: 'pkce',
     },
   });
   oauthClientConfig = configKey;
   return oauthClient;
+}
+
+function mapSupabaseSessionToAppSession(session) {
+  if (!session?.access_token || !session.user?.id) return null;
+  return {
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    user: {
+      id: session.user.id,
+      email: session.user.email || '',
+      fullName:
+        session.user.user_metadata?.full_name ||
+        session.user.user_metadata?.name ||
+        '',
+    },
+  };
 }
 
 export function validateStrongPassword(password) {
@@ -89,6 +106,28 @@ export const authService = {
 
   async getSession() {
     try {
+      const client = getSupabaseOAuthClient();
+      if (client) {
+        try {
+          const { data, error } = await client.auth.getSession();
+          if (error) {
+            if (typeof __DEV__ !== 'undefined' && __DEV__) {
+              console.error('Error restoring Supabase OAuth session:', error);
+            }
+          } else {
+            const session = mapSupabaseSessionToAppSession(data?.session);
+            if (session) {
+              await AsyncStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+              return session;
+            }
+          }
+        } catch (error) {
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.error('Error restoring Supabase OAuth session:', error);
+          }
+        }
+      }
+
       const raw = await AsyncStorage.getItem(AUTH_SESSION_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
@@ -149,7 +188,7 @@ export const authService = {
     }
   },
 
-  async startGoogleOAuth(redirectTo) {
+  async startGoogleOAuth(redirectTo, { skipBrowserRedirect = true } = {}) {
     const client = getSupabaseOAuthClient();
     if (!client) {
       return { ok: false, error: 'Supabase Auth belum dikonfigurasi.' };
@@ -163,7 +202,7 @@ export const authService = {
         provider: 'google',
         options: {
           redirectTo,
-          skipBrowserRedirect: true,
+          skipBrowserRedirect,
         },
       });
       if (error) {
@@ -199,21 +238,9 @@ export const authService = {
         return { ok: false, error: 'Google OAuth tidak mengembalikan sesi pengguna yang valid.' };
       }
 
-      const session = {
-        access_token: data.session.access_token,
-        refresh_token: data.session.refresh_token,
-        user: {
-          id: data.session.user.id,
-          email: data.session.user.email || '',
-          fullName:
-            data.session.user.user_metadata?.full_name ||
-            data.session.user.user_metadata?.name ||
-            '',
-        },
-      };
-      const { error: signOutError } = await client.auth.signOut({ scope: 'local' });
-      if (signOutError) {
-        return { ok: false, error: mapAuthError(signOutError.message) };
+      const session = mapSupabaseSessionToAppSession(data.session);
+      if (!session) {
+        return { ok: false, error: 'Google OAuth tidak mengembalikan sesi pengguna yang valid.' };
       }
       await this.saveSession(session);
       return { ok: true, session };
@@ -289,6 +316,12 @@ export const authService = {
     const { url, anonKey, configured } = getSupabaseEnv();
     const current = await this.getSession();
     try {
+      if (oauthClient) {
+        const { error } = await oauthClient.auth.signOut({ scope: 'local' });
+        if (error && typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.error('Error clearing local Supabase OAuth session:', error);
+        }
+      }
       if (configured && current?.access_token) {
         await fetchWithTimeout(`${url}/auth/v1/logout`, {
           method: 'POST',

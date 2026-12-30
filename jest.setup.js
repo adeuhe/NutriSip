@@ -30,7 +30,6 @@ jest.mock('expo-auth-session', () => ({
 }));
 
 jest.mock('expo-web-browser', () => ({
-  maybeCompleteAuthSession: jest.fn(),
   openAuthSessionAsync: jest.fn(async () => ({ type: 'cancel' })),
 }));
 

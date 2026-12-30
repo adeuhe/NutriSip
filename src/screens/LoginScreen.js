@@ -20,8 +20,6 @@ import { AnimatedTextInput } from '../components/ThemedViews';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
 
-WebBrowser.maybeCompleteAuthSession();
-
 export default function LoginScreen({ onAuthSuccess, onBack, initialMode = 'login' }) {
   const { isDarkMode, staticColors } = useTheme();
   const c = staticColors;
@@ -127,11 +125,14 @@ export default function LoginScreen({ onAuthSuccess, onBack, initialMode = 'logi
 
     try {
       setLoading(true);
-      const oauth = await authService.startGoogleOAuth(googleRedirectUri);
+      const oauth = await authService.startGoogleOAuth(googleRedirectUri, {
+        skipBrowserRedirect: Platform.OS !== 'web',
+      });
       if (!oauth.ok) {
         setErrorMsg(oauth.error || 'Gagal memulai login Google.');
         return;
       }
+      if (Platform.OS === 'web') return;
 
       const result = await WebBrowser.openAuthSessionAsync(oauth.url, googleRedirectUri);
       if (result.type === 'cancel' || result.type === 'dismiss') return;
