@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -11,11 +11,16 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as AuthSession from 'expo-auth-session';
+import * as WebBrowser from 'expo-web-browser';
+import Svg, { Path } from 'react-native-svg';
 import { authService, validateStrongPassword } from '../services/authService';
 import SectionCard from '../components/SectionCard';
 import { AnimatedTextInput } from '../components/ThemedViews';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, SPACE, RADIUS, HAIRLINE } from '../theme';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen({ onAuthSuccess, onBack, initialMode = 'login' }) {
   const { isDarkMode, staticColors } = useTheme();
@@ -29,6 +34,15 @@ export default function LoginScreen({ onAuthSuccess, onBack, initialMode = 'logi
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [passwordError, setPasswordError] = useState(false);
+  const googleOAuthConfigured = authService.isAuthConfigured();
+  const googleRedirectUri = useMemo(
+    () =>
+      AuthSession.makeRedirectUri({
+        scheme: 'nutrisip',
+        path: 'auth/callback',
+      }),
+    []
+  );
 
   const pwRules = validateStrongPassword(password);
 
@@ -97,6 +111,58 @@ export default function LoginScreen({ onAuthSuccess, onBack, initialMode = 'logi
         }
         if (onAuthSuccess) onAuthSuccess(res.session);
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (loading) return;
+    setErrorMsg('');
+    setInfoMsg('');
+    if (!googleOAuthConfigured) {
+      setErrorMsg('Supabase Auth belum dikonfigurasi.');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const oauth = await authService.startGoogleOAuth(googleRedirectUri);
+      if (!oauth.ok) {
+        setErrorMsg(oauth.error || 'Gagal memulai login Google.');
+        return;
+      }
+
+      const result = await WebBrowser.openAuthSessionAsync(oauth.url, googleRedirectUri);
+      if (result.type === 'cancel' || result.type === 'dismiss') return;
+      if (result.type !== 'success' || !result.url) {
+        setErrorMsg('Login Google tidak selesai. Silakan coba lagi.');
+        return;
+      }
+
+      const callbackUrl = new URL(result.url);
+      const callbackError =
+        callbackUrl.searchParams.get('error_description') ||
+        callbackUrl.searchParams.get('error');
+      if (callbackError) {
+        setErrorMsg(callbackError);
+        return;
+      }
+      const code = callbackUrl.searchParams.get('code');
+      if (!code) {
+        setErrorMsg('Google OAuth tidak mengembalikan kode autentikasi yang valid.');
+        return;
+      }
+
+      const res = await authService.exchangeGoogleCode({ code });
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Gagal masuk dengan Google.');
+        return;
+      }
+      setInfoMsg('Berhasil masuk dengan Google...');
+      onAuthSuccess?.(res.session);
+    } catch (error) {
+      setErrorMsg(error?.message || 'Gagal membuka login Google. Silakan coba lagi.');
     } finally {
       setLoading(false);
     }
@@ -301,10 +367,55 @@ export default function LoginScreen({ onAuthSuccess, onBack, initialMode = 'logi
                 </Text>
               )}
             </TouchableOpacity>
+
+            <View style={styles.divider}>
+              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+              <Text style={[TYPE.caption, { color: c.muted }]}>atau</Text>
+              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.googleBtn, { opacity: loading ? 0.65 : 1 }]}
+              onPress={handleGoogleSignIn}
+              disabled={loading}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Lanjutkan dengan Google"
+            >
+              {loading ? (
+                <ActivityIndicator color="#5F6368" size="small" />
+              ) : (
+                <GoogleLogo />
+              )}
+              <Text style={styles.googleBtnText}>Lanjutkan dengan Google</Text>
+            </TouchableOpacity>
           </SectionCard>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+function GoogleLogo() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 48 48" accessibilityLabel="Google">
+      <Path
+        fill="#4285F4"
+        d="M43.611 20.083H42V20H24v8h11.303A12 12 0 0 1 24 36a12 12 0 1 1 8.373-20.597l5.657-5.657A20 20 0 1 0 44 24c0-1.341-.138-2.651-.389-3.917Z"
+      />
+      <Path
+        fill="#34A853"
+        d="M24 44c5.4 0 10.018-1.79 13.357-4.857l-6.171-5.226A11.93 11.93 0 0 1 24 36a12 12 0 0 1-11.285-7.97l-6.36 4.9A20 20 0 0 0 24 44Z"
+      />
+      <Path
+        fill="#FBBC05"
+        d="M12.715 28.03A12 12 0 0 1 12 24c0-1.4.24-2.743.685-4.03l-6.36-4.9A19.9 19.9 0 0 0 4 24c0 3.22.76 6.26 2.325 9.07l6.39-5.04Z"
+      />
+      <Path
+        fill="#EA4335"
+        d="M24 12c3.11 0 5.91 1.07 8.11 3.17l5.99-5.99C34.47 5.83 29.4 4 24 4 16.06 4 9.19 8.55 6.325 15.07l6.36 4.9A12 12 0 0 1 24 12Z"
+      />
+    </Svg>
   );
 }
 
@@ -414,5 +525,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: SPACE.xs,
+  },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    marginVertical: SPACE.md,
+  },
+  dividerLine: {
+    flex: 1,
+    height: HAIRLINE,
+  },
+  googleBtn: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE.sm,
+    borderWidth: 1,
+    borderColor: '#DADCE0',
+    borderRadius: RADIUS.control,
+    backgroundColor: '#FFFFFF',
+  },
+  googleBtnText: {
+    color: '#3C4043',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

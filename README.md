@@ -54,6 +54,20 @@ Pengguna yang belum masuk akan melihat landing page dengan dua pilihan:
 - Tab Profil saat mode tamu menampilkan pilihan **Masuk** atau **Daftar**, bukan data profil default.
 - Riwayat tamu menampilkan scan asli yang tersimpan lokal. Data demo tidak dimasukkan ke riwayat; jika pengguna masuk dari mode tamu, riwayat scan asli ikut disalin ke akun.
 
+## 🔐 Masuk dengan Google
+
+Login Google menggunakan Supabase Auth dengan PKCE. Siapkan konfigurasi berikut:
+
+1. Buat OAuth Client ID bertipe **Web application** di Google Cloud, lalu tambahkan URL callback Supabase (`https://<project-ref>.supabase.co/auth/v1/callback`) sebagai authorized redirect URI.
+2. Aktifkan provider **Google** di Supabase Auth dan masukkan Client ID serta Client Secret dari Google Cloud. Client Secret hanya disimpan di Supabase, bukan di aplikasi.
+3. Tambahkan URL berikut ke daftar **Redirect URLs** Supabase:
+   - Aplikasi native: `nutrisip://auth/callback`
+   - Web lokal: `http://localhost:8081/auth/callback`
+   - Web produksi: `https://<domain-aplikasi>/auth/callback`
+4. Isi `EXPO_PUBLIC_SUPABASE_URL` dan `EXPO_PUBLIC_SUPABASE_ANON_KEY` seperti dijelaskan di `.env.example`.
+
+Karena OAuth kembali ke scheme aplikasi, uji native menggunakan development build atau build aplikasi (bukan Expo Go). Untuk web, pastikan domain aplikasi sudah masuk daftar Redirect URLs Supabase.
+
 ---
 
 ## 🚀 Cara Menjalankan Aplikasi

@@ -1,7 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient } from '@supabase/supabase-js';
 
 const AUTH_SESSION_KEY = '@nutrisip_auth_session_v1';
 const AUTH_TIMEOUT_MS = 8000;
+const GOOGLE_OAUTH_STORAGE_KEY = '@nutrisip_google_oauth';
+let oauthClient = null;
+let oauthClientConfig = '';
 
 function getSupabaseEnv() {
   const url = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
@@ -41,6 +45,27 @@ function mapAuthError(rawMessage) {
     return 'Format email tidak valid.';
   }
   return rawMessage || 'Terjadi kesalahan autentikasi. Coba lagi.';
+}
+
+function getSupabaseOAuthClient() {
+  const { url, anonKey, configured } = getSupabaseEnv();
+  if (!configured) return null;
+
+  const configKey = `${url}\n${anonKey}`;
+  if (oauthClient && oauthClientConfig === configKey) return oauthClient;
+
+  oauthClient = createClient(url, anonKey, {
+    auth: {
+      storage: AsyncStorage,
+      storageKey: GOOGLE_OAUTH_STORAGE_KEY,
+      autoRefreshToken: false,
+      persistSession: true,
+      detectSessionInUrl: false,
+      flowType: 'pkce',
+    },
+  });
+  oauthClientConfig = configKey;
+  return oauthClient;
 }
 
 export function validateStrongPassword(password) {
@@ -121,6 +146,82 @@ export const authService = {
       return { ok: true, session };
     } catch {
       return { ok: false, error: 'Gagal terhubung ke server. Periksa koneksi internet Anda.' };
+    }
+  },
+
+  async startGoogleOAuth(redirectTo) {
+    const client = getSupabaseOAuthClient();
+    if (!client) {
+      return { ok: false, error: 'Supabase Auth belum dikonfigurasi.' };
+    }
+    if (!redirectTo) {
+      return { ok: false, error: 'URL pengalihan Google OAuth tidak tersedia.' };
+    }
+
+    try {
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+        },
+      });
+      if (error) {
+        return { ok: false, error: mapAuthError(error.message) };
+      }
+      if (!data?.url) {
+        return { ok: false, error: 'Supabase tidak mengembalikan URL login Google.' };
+      }
+      return { ok: true, url: data.url };
+    } catch (error) {
+      return {
+        ok: false,
+        error: mapAuthError(error?.message) || 'Gagal memulai login Google.',
+      };
+    }
+  },
+
+  async exchangeGoogleCode({ code }) {
+    const client = getSupabaseOAuthClient();
+    if (!client) {
+      return { ok: false, error: 'Supabase Auth belum dikonfigurasi.' };
+    }
+    if (!code) {
+      return { ok: false, error: 'Kode Google OAuth tidak tersedia. Silakan coba lagi.' };
+    }
+
+    try {
+      const { data, error } = await client.auth.exchangeCodeForSession(code);
+      if (error) {
+        return { ok: false, error: mapAuthError(error.message) };
+      }
+      if (!data.session?.access_token || !data.session.user?.id) {
+        return { ok: false, error: 'Google OAuth tidak mengembalikan sesi pengguna yang valid.' };
+      }
+
+      const session = {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+        user: {
+          id: data.session.user.id,
+          email: data.session.user.email || '',
+          fullName:
+            data.session.user.user_metadata?.full_name ||
+            data.session.user.user_metadata?.name ||
+            '',
+        },
+      };
+      const { error: signOutError } = await client.auth.signOut({ scope: 'local' });
+      if (signOutError) {
+        return { ok: false, error: mapAuthError(signOutError.message) };
+      }
+      await this.saveSession(session);
+      return { ok: true, session };
+    } catch (error) {
+      return {
+        ok: false,
+        error: mapAuthError(error?.message) || 'Gagal menyelesaikan login Google.',
+      };
     }
   },
 

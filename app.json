@@ -3,6 +3,7 @@
     "name": "NutriSip",
     "slug": "nutrisip",
     "version": "1.0.0",
+    "scheme": "nutrisip",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -28,7 +29,8 @@
         }
       ],
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "web": {
       "favicon": "./assets/favicon.png"
@@ -38,10 +40,6 @@
         "projectId": "98c8a6d4-1b12-4212-a1d1-8b42aad34ce8"
       }
     },
-    "owner": "ahmadzaenasy",
-    "plugins": [
-      "expo-font",
-      "expo-secure-store"
-    ]
+    "owner": "ahmadzaenasy"
   }
 }

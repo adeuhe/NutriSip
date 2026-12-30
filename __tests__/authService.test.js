@@ -4,6 +4,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, validateStrongPassword } from '../src/services/authService';
 import LoginScreen from '../src/screens/LoginScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
+import * as WebBrowser from 'expo-web-browser';
+
+const mockGoogleOAuthStart = jest.fn();
+const mockGoogleOAuthExchange = jest.fn();
+const mockGoogleOAuthSignOut = jest.fn();
+jest.mock('@supabase/supabase-js', () => ({
+  createClient: jest.fn(() => ({
+    auth: {
+      signInWithOAuth: mockGoogleOAuthStart,
+      exchangeCodeForSession: mockGoogleOAuthExchange,
+      signOut: mockGoogleOAuthSignOut,
+    },
+  })),
+}));
 
 describe('authService & LoginScreen', () => {
   const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -14,6 +28,9 @@ describe('authService & LoginScreen', () => {
     process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
     process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key';
     global.fetch = jest.fn();
+    mockGoogleOAuthStart.mockReset();
+    mockGoogleOAuthExchange.mockReset();
+    mockGoogleOAuthSignOut.mockReset().mockResolvedValue({ error: null });
   });
 
   afterEach(() => {
@@ -69,6 +86,64 @@ describe('authService & LoginScreen', () => {
     expect(res.error).toBe('Email atau kata sandi salah.');
   });
 
+  test('startGoogleOAuth meminta URL autentikasi Google dari Supabase', async () => {
+    mockGoogleOAuthStart.mockResolvedValueOnce({
+      data: { url: 'https://example.supabase.co/auth/v1/authorize?provider=google' },
+      error: null,
+    });
+
+    const res = await authService.startGoogleOAuth('nutrisip://auth/callback');
+
+    expect(mockGoogleOAuthStart).toHaveBeenCalledWith({
+      provider: 'google',
+      options: {
+        redirectTo: 'nutrisip://auth/callback',
+        skipBrowserRedirect: true,
+      },
+    });
+    expect(res).toEqual({
+      ok: true,
+      url: 'https://example.supabase.co/auth/v1/authorize?provider=google',
+    });
+  });
+
+  test('exchangeGoogleCode menukar kode PKCE, menyimpan sesi, dan mengambil nama profil', async () => {
+    mockGoogleOAuthExchange.mockResolvedValueOnce({
+      data: {
+        session: {
+          access_token: 'google-access-token',
+          refresh_token: 'google-refresh-token',
+          user: {
+            id: 'google-user',
+            email: 'google@nutrisip.id',
+            user_metadata: { name: 'Google User' },
+          },
+        },
+      },
+      error: null,
+    });
+
+    const res = await authService.exchangeGoogleCode({ code: 'oauth-code' });
+
+    expect(mockGoogleOAuthExchange).toHaveBeenCalledWith('oauth-code');
+    expect(mockGoogleOAuthSignOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(res).toMatchObject({
+      ok: true,
+      session: {
+        access_token: 'google-access-token',
+        user: { id: 'google-user', email: 'google@nutrisip.id', fullName: 'Google User' },
+      },
+    });
+    await expect(authService.getSession()).resolves.toMatchObject(res.session);
+  });
+
+  test('exchangeGoogleCode menolak respons tanpa kode PKCE', async () => {
+    const res = await authService.exchangeGoogleCode({ code: '', codeVerifier: '' });
+
+    expect(res.ok).toBe(false);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   test('signOut menghapus session dari AsyncStorage', async () => {
     await authService.saveSession({
       access_token: 'tok-123',
@@ -108,6 +183,57 @@ describe('authService & LoginScreen', () => {
 
     await waitFor(() => {
       expect(onAuthSuccess).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('LoginScreen menampilkan tombol login Google', async () => {
+    await render(
+      <ThemeProvider>
+        <LoginScreen onAuthSuccess={jest.fn()} />
+      </ThemeProvider>
+    );
+
+    expect(screen.getByText('Lanjutkan dengan Google')).toBeTruthy();
+  });
+
+  test('LoginScreen memproses redirect Google dan memanggil onAuthSuccess', async () => {
+    mockGoogleOAuthStart.mockResolvedValueOnce({
+      data: { url: 'https://example.supabase.co/auth/v1/authorize?provider=google' },
+      error: null,
+    });
+    mockGoogleOAuthExchange.mockResolvedValueOnce({
+      data: {
+        session: {
+          access_token: 'google-access-token',
+          refresh_token: 'google-refresh-token',
+          user: { id: 'google-user', email: 'google@nutrisip.id', user_metadata: {} },
+        },
+      },
+      error: null,
+    });
+    WebBrowser.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: 'nutrisip://auth/callback?code=oauth-code',
+    });
+    const onAuthSuccess = jest.fn();
+    await render(
+      <ThemeProvider>
+        <LoginScreen onAuthSuccess={onAuthSuccess} />
+      </ThemeProvider>
+    );
+
+    await fireEvent.press(screen.getByText('Lanjutkan dengan Google'));
+
+    await waitFor(() => {
+      expect(onAuthSuccess).toHaveBeenCalledWith({
+        access_token: 'google-access-token',
+        refresh_token: 'google-refresh-token',
+        user: {
+          id: 'google-user',
+          email: 'google@nutrisip.id',
+          fullName: '',
+        },
+      });
     });
   });
 });
