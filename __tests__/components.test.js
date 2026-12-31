@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import * as Expo from 'expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import OnboardingScreen from '../src/screens/OnboardingScreen';
 import HomeScreen from '../src/screens/HomeScreen';
@@ -8,6 +9,11 @@ import VerificationModal from '../src/components/VerificationModal';
 import ResultModal from '../src/components/ResultModal';
 import ScannerScreen from '../src/screens/ScannerScreen';
 import App from '../App';
+
+jest.mock('expo', () => ({
+  ...jest.requireActual('expo'),
+  reloadAppAsync: jest.fn().mockResolvedValue(undefined),
+}));
 
 describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
   beforeEach(async () => {
@@ -330,21 +336,53 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
     );
 
     await render(<App />);
-    await waitFor(() => expect(screen.getByText(/Kenali Minuman/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Kenali isi minuman/)).toBeTruthy());
     expect(screen.queryByText('Pindai label gizi')).toBeNull();
     expect(screen.getByLabelText('Mulai sekarang tanpa akun')).toBeTruthy();
-    expect(screen.getByLabelText('Coba tanpa akun (guest login)')).toBeTruthy();
+    expect(screen.getByText('Lihat alur NutriSip')).toBeTruthy();
+    expect(screen.getByLabelText('Ilustrasi botol minuman dalam bingkai pemindaian')).toBeTruthy();
+    expect(screen.getByText(/Ilustrasi proses\. Pembacaan OCR bisa keliru/)).toBeTruthy();
+    expect(screen.getAllByText('COBA TANPA AKUN')).toHaveLength(1);
 
-    await fireEvent.press(screen.getByLabelText('Coba tanpa akun (guest login)'));
+    await fireEvent.press(screen.getByLabelText('Tampilkan panel 2 dari 3'));
+    expect(screen.getByLabelText('Ilustrasi tabel gizi yang sedang dipindai')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Tampilkan panel 3 dari 3'));
+    expect(screen.getByLabelText('Ilustrasi informasi gizi minuman dengan grade A')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Mulai sekarang tanpa akun'));
     await waitFor(() => expect(screen.getByText('Pindai label gizi')).toBeTruthy());
-    expect(screen.getByLabelText('Masuk atau daftar akun')).toBeTruthy();
+    expect(screen.queryByLabelText('Masuk atau daftar akun')).toBeNull();
+    expect(screen.getAllByRole('tab').map(tab => tab.props.accessibilityLabel)).toEqual([
+      'Beranda',
+      'Pindai minuman',
+      'Riwayat',
+      'Profil',
+    ]);
+    expect(screen.getAllByLabelText('Riwayat')).toHaveLength(1);
+    expect(screen.queryByLabelText('Pengaturan profil')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Aktifkan mode gelap'));
-    await fireEvent.press(screen.getByLabelText('Masuk atau daftar akun'));
-    expect(screen.getByPlaceholderText('nama@email.com')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Kembali ke halaman sebelumnya'));
-    expect(screen.getByText('Pindai label gizi')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('NutriSip'));
+    await waitFor(() => expect(screen.getByText(/Kenali isi minuman/)).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText('Mulai sekarang tanpa akun'));
+    await waitFor(() => expect(screen.getByText('Pindai label gizi')).toBeTruthy());
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
+  });
+
+  test('App: pull-to-refresh di landing memuat ulang app', async () => {
+    const reloadApp = Expo.reloadAppAsync;
+    reloadApp.mockClear();
+
+    await render(<App />);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Mulai sekarang tanpa akun')).toBeTruthy()
+    );
+
+    const refreshControl = screen.getByTestId('landing-page-scroll-view').props.refreshControl;
+    await act(async () => refreshControl.props.onRefresh());
+
+    expect(reloadApp).toHaveBeenCalledTimes(1);
+    expect(reloadApp).toHaveBeenCalledWith('Landing page pull-to-refresh');
   });
 
   test('App: halaman awal menawarkan login dan kembali dari form masuk', async () => {
@@ -357,14 +395,16 @@ describe('Component & E2E Flow Tests (Minimalist Redesign)', () => {
       await render(<App />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Kenali Minuman/)).toBeTruthy();
+        expect(screen.getByText(/Kenali isi minuman/)).toBeTruthy();
       });
-      expect(screen.getByText('Panduan penggunaan')).toBeTruthy();
-      expect(screen.getByText('Foto label atau pilih gambar dari galeri.')).toBeTruthy();
+      expect(screen.getByText('Lihat alur NutriSip')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Tampilkan panel 2 dari 3'));
+      expect(screen.getByTestId('landing-carousel-image-read')).toBeTruthy();
+      expect(screen.getByText('2 / 3')).toBeTruthy();
       await fireEvent.press(screen.getByLabelText('Sudah punya akun? Masuk'));
       expect(screen.getByPlaceholderText('nama@email.com')).toBeTruthy();
       await fireEvent.press(screen.getByLabelText('Kembali ke halaman sebelumnya'));
-      expect(screen.getByText(/Kenali Minuman/)).toBeTruthy();
+      expect(screen.getByText(/Kenali isi minuman/)).toBeTruthy();
       await fireEvent.press(screen.getByLabelText('Daftar akun NutriSip'));
       expect(screen.getByPlaceholderText('Contoh: Ahmad Zaenasy')).toBeTruthy();
     } finally {

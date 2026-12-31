@@ -2,17 +2,16 @@ import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
-import { ThemedView, ThemedText, ThemedIcon, ThemeToggleButton } from './ThemedViews';
+import { ThemedView, ThemedText, ThemeToggleButton } from './ThemedViews';
 import { TYPE, SPACE, HAIRLINE } from '../theme';
 
 export default function Header({
   userProfile,
   onOpenProfile,
-  onOpenHistory,
-  isHistoryActive = false,
+  onBrandPress,
   isDarkMode: isDarkModeProp,
   onToggleDarkMode,
-  onLogin,
+  guestMode = false,
 }) {
   const { isDarkMode: ctxDark, staticColors, toggleTheme } = useTheme(isDarkModeProp);
   const effectiveDark = isDarkModeProp !== undefined ? isDarkModeProp : ctxDark;
@@ -21,27 +20,22 @@ export default function Header({
 
   return (
     <ThemedView bg="surface" borderColor="border" style={styles.container}>
-      <View style={styles.brandRow}>
+      <TouchableOpacity
+        style={styles.brandRow}
+        onPress={onBrandPress}
+        activeOpacity={0.72}
+        accessibilityRole="button"
+        accessibilityLabel="NutriSip"
+        accessibilityHint={guestMode ? 'Kembali ke landing page' : 'Buka Beranda'}
+      >
         <MaterialCommunityIcons name="cup-water" size={20} color={staticColors.brand} />
         <ThemedText color="text" style={TYPE.h2} numberOfLines={1}>
           NutriSip
         </ThemedText>
-      </View>
+      </TouchableOpacity>
 
       <View style={styles.actions}>
-        {onLogin ? (
-          <TouchableOpacity
-            style={styles.loginBtn}
-            onPress={onLogin}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Masuk atau daftar akun"
-          >
-            <ThemedText color="brand" style={TYPE.captionMedium}>
-              Masuk
-            </ThemedText>
-          </TouchableOpacity>
-        ) : (
+        {!guestMode ? (
           <TouchableOpacity
             style={styles.userBtn}
             onPress={onOpenProfile}
@@ -58,33 +52,7 @@ export default function Header({
               {shortName}
             </ThemedText>
           </TouchableOpacity>
-        )}
-
-        {onOpenHistory ? (
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={onOpenHistory}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Riwayat"
-          >
-            <ThemedIcon
-              name={isHistoryActive ? 'time' : 'time-outline'}
-              size={20}
-              colorKey={isHistoryActive ? 'brand' : 'text'}
-            />
-          </TouchableOpacity>
         ) : null}
-
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={onOpenProfile}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Pengaturan profil"
-        >
-          <ThemedIcon name="settings-outline" size={20} colorKey="text" />
-        </TouchableOpacity>
 
         <ThemeToggleButton
           isDarkMode={effectiveDark}
@@ -108,6 +76,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
+    minHeight: 44,
+    paddingHorizontal: SPACE.xs,
   },
   actions: {
     flexDirection: 'row',
@@ -120,16 +90,5 @@ const styles = StyleSheet.create({
     maxWidth: 100,
     justifyContent: 'center',
     paddingHorizontal: SPACE.sm,
-  },
-  loginBtn: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: SPACE.sm,
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

@@ -292,6 +292,19 @@ function AppShell({
     setShowLoginScreen(true);
   };
 
+  const handleBrandPress = () => {
+    if (guestMode && !authSession) {
+      if (activeTab === 'profile' && profileDirty) {
+        setPendingTab('landing');
+        return;
+      }
+      setProfileDirty(false);
+      setGuestMode(false);
+      return;
+    }
+    navigateToTab('home');
+  };
+
   const handleLoginSuccess = async session => {
     const wasGuest = guestMode;
     setAuthSession(session);
@@ -504,11 +517,10 @@ function AppShell({
         <Header
           userProfile={userProfile}
           onOpenProfile={() => navigateToTab('profile')}
-          onOpenHistory={() => navigateToTab('history')}
-          isHistoryActive={activeTab === 'history'}
+          onBrandPress={handleBrandPress}
           isDarkMode={isDarkMode}
           onToggleDarkMode={toggleTheme}
-          onLogin={guestMode ? () => openLogin('login') : null}
+          guestMode={guestMode}
         />
 
         <View style={styles.body}>{renderTabContent()}</View>
@@ -527,7 +539,11 @@ function AppShell({
             const target = pendingTab;
             setPendingTab(null);
             setProfileDirty(false);
-            if (target) setActiveTab(target);
+            if (target === 'landing') {
+              setGuestMode(false);
+            } else if (target) {
+              setActiveTab(target);
+            }
           }}
         />
 
@@ -539,7 +555,7 @@ function AppShell({
           isDarkMode={isDarkMode}
         />
 
-        {/* 3-column Bottom Tab Bar */}
+        {/* Bottom tab navigation */}
         <ThemedView bg="surface" borderColor="border" style={styles.bottomNav}>
           <TouchableOpacity
             style={styles.navItem}
@@ -570,6 +586,19 @@ function AppShell({
 
           <TouchableOpacity
             style={styles.navItem}
+            onPress={() => navigateToTab('scan')}
+            activeOpacity={0.8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'scan' }}
+            accessibilityLabel="Pindai minuman"
+          >
+            <ThemedView bg="brand" style={styles.scanPill}>
+              <Ionicons name="camera-outline" size={22} color={staticColors.onBrand} />
+            </ThemedView>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
             onPress={() => navigateToTab('history')}
             activeOpacity={0.7}
             accessibilityRole="tab"
@@ -593,19 +622,6 @@ function AppShell({
             >
               Riwayat
             </ThemedText>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => navigateToTab('scan')}
-            activeOpacity={0.8}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'scan' }}
-            accessibilityLabel="Pindai minuman"
-          >
-            <ThemedView bg="brand" style={styles.scanPill}>
-              <Ionicons name="camera-outline" size={22} color={staticColors.onBrand} />
-            </ThemedView>
           </TouchableOpacity>
 
           <TouchableOpacity
